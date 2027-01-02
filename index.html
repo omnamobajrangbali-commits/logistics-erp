@@ -27,7 +27,7 @@
     <link rel="stylesheet" href="/master-quick-create.css?v=20270102-mqc-reg-01">
     <link rel="stylesheet" href="/master-relationship-map.css?v=20261227-qcfix-01">
     <link rel="stylesheet" href="/master-guide.css?v=20261229-doc01-02">
-    <link rel="stylesheet" href="/unified-erp-form.css?v=20270104-ux-01">
+    <link rel="stylesheet" href="/unified-erp-form.css?v=20270105-ux-02">
     <link rel="stylesheet" href="/erp-shortcuts.css?v=20261229-sc-01">
     <link rel="stylesheet" href="/vehicle-master-v2.css?v=20270102-layouts-01">
     <link rel="stylesheet" href="/enquiry-entry.css?v=20261230-spec-01">
@@ -1223,7 +1223,20 @@
                             <span>&larr; Back</span>
                         </button>
                         <div id="erpWinTabs" class="erp-win-tabs" role="tablist" aria-label="Open ERP Windows"></div>
-                        <div class="erp-win-bar-actions">
+                        <div class="erp-win-bar-actions" data-missing-skip="1">
+                            <label class="erp-uni-layout-wrap is-dark" data-missing-skip="1" title="Switch Form Layout across every ERP module">
+                                <span class="erp-uni-layout-lbl">Layout:</span>
+                                <select id="globalErpLayoutSel" class="erp-uni-layout-sel" data-missing-skip="1" aria-label="Global ERP Form Layout">
+                                    <option value="excel">Excel Sheet</option>
+                                    <option value="sap">SAP Fiori Horizon</option>
+                                    <option value="simple">Simple Clean</option>
+                                    <option value="tally">Tally Classic</option>
+                                    <option value="zoho">Zoho Compact (1-Col)</option>
+                                    <option value="dense">Ultra-Dense (3-Col)</option>
+                                </select>
+                            </label>
+                            <button type="button" id="erpWinGuideBtn" class="erp-win-util-btn is-guide-global" data-missing-skip="1" aria-label="Open Screen Guide" data-tip="Plain-language step-by-step Guide for the active screen">GUIDE</button>
+                            <button type="button" id="erpWinRelBtn" class="erp-win-util-btn is-rel-global" data-missing-skip="1" aria-label="Open Screen Relationships" data-tip="Upstream &amp; downstream connections for the active screen">LINKS</button>
                             <div class="erp-launch-mode-group is-dark-bar" id="erpWinLaunchMode" role="group" aria-label="Next Window Behavior">
                                 <button type="button" class="erp-launch-mode-btn" data-launch-mode="newtab" data-tip="Automatically open next module/form in a new browser window/tab">↗ AUTO NEW</button>
                                 <button type="button" class="erp-launch-mode-btn" data-launch-mode="split" data-tip="Automatically open next module/form side-by-side in Split Screen">◫ AUTO SPLIT</button>
@@ -1259,7 +1272,7 @@
 
     <script src="/preview-client.js?v=20270102-tpldl-01"></script>
     <script src="/erp-forms.js?v=20270103-crm-mst-01"></script>
-    <script src="/form-completion-nav.js?v=20270104-ux-01"></script>
+    <script src="/form-completion-nav.js?v=20270105-ux-02"></script>
     <script src="/erp-shortcuts.js?v=20261229-sc-01"></script>
     <script src="/activity-audit-ui.js?v=20261230-aud-02"></script>
     <script src="script.js?v=20270103-crm-mst-01"></script>
@@ -1275,7 +1288,7 @@
       };
     </script>
     <script src="/app-select.js?v=20261221-a11y-01"></script>
-    <script src="/ldm-leads.js?v=20270104-ux-01"></script>
+    <script src="/ldm-leads.js?v=20270105-ux-02"></script>
     <script src="/budget.js?v=20261222-fix-409-a11y"></script>
     <script src="/bulk-select.js?v=20270102-seldel-01"></script>
     <script src="/vhc-basic.js?v=20261230-tx30-01"></script>
@@ -1288,7 +1301,7 @@
     <script src="/master-relationship-engine.js?v=20270104-ux-01"></script>
     <script src="/master-quick-create.js?v=20270103-pin01-dbonly-01"></script>
     <script src="/master-relationship-map.js?v=20270103-pin01-dbonly-01"></script>
-    <script src="/master-guide.js?v=20270104-ux-01"></script>
+    <script src="/master-guide.js?v=20270105-ux-02"></script>
     <script src="/std-masters.js?v=20270103-bulkimp-01"></script>
     <script src="/department-master.js?v=20270102-tpldl-01"></script>
     <script src="/employee-master.js?v=20270102-tpldl-01"></script>

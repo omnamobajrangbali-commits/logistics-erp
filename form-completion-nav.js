@@ -875,6 +875,16 @@
     applyFormLayout(getSavedLayout());
     const initSwitchers = () => {
       injectLayoutSwitchers(document);
+      syncLayoutSelectors(getSavedLayout());
+      if (!window.__erpLayoutChangeBound) {
+        window.__erpLayoutChangeBound = true;
+        document.addEventListener("change", (ev) => {
+          const t = ev.target;
+          if (t && t.matches && t.matches(".erp-uni-layout-sel")) {
+            applyFormLayout(t.value);
+          }
+        });
+      }
       if (typeof MutationObserver === "function" && document.body && !window.__erpLayoutObserver) {
         let queued = false;
         const obs = new MutationObserver(() => {

@@ -1661,6 +1661,10 @@
       fileInp?.addEventListener("change", async () => {
         const f = fileInp.files?.[0];
         if (!f) return;
+        const pickBtn = body.querySelector("#upPickBtn");
+        const origPickLabel = pickBtn?.textContent || "";
+        if (pickBtn) { pickBtn.disabled = true; pickBtn.textContent = "Validating..."; }
+        setStatus(`Validating "${f.name}"...`, "info");
         try {
           const b64 = await readFileBase64(f);
           up.fileBase64 = b64;
@@ -1670,10 +1674,24 @@
           up.activeBucket = res.summary.newCount ? "new" : (res.summary.duplicateCount ? "duplicate" : (res.summary.possibleCount ? "possible" : "rejected"));
           setStatus(`Validated ${res.summary.totalUploaded} row(s): ${res.summary.newCount} New, ${res.summary.duplicateCount} Duplicate, ${res.summary.possibleCount} Possible/Fuzzy, ${res.summary.rejectedCount} Data Correction.`, "success");
           render();
-        } catch (err) { setStatus(err.message, "error"); }
-        finally { fileInp.value = ""; }
+        } catch (err) {
+          setStatus(err.message || "Excel validation failed.", "error");
+        } finally {
+          if (pickBtn) { pickBtn.disabled = false; if (origPickLabel) pickBtn.textContent = origPickLabel; }
+          fileInp.value = "";
+        }
       });
-      body.querySelector("#upCommitBtn")?.addEventListener("click", async () => {
+      body.querySelector("#upCommitBtn")?.addEventListener("click", async (ev) => {
+        const btn = ev.currentTarget || body.querySelector("#upCommitBtn");
+        if (!btn || btn.disabled) return;
+        if (!up.fileBase64) {
+          setStatus("Upload an Excel file first before committing.", "error");
+          return;
+        }
+        const origLabel = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "Committing...";
+        setStatus("Committing Excel rows to workflow tabs...", "info");
         try {
           const res = await apiJson("/api/ldm-leads/excel/upload", {
             method: "POST",
@@ -1683,11 +1701,17 @@
           up.preview = null;
           up.fileBase64 = "";
           up.fileName = "";
-          await loadMeta();
+          invalidateCache();
+          await loadMeta(true);
           const skipTxt = res.skippedRepeated ? `, ${res.skippedRepeated} repeated import(s) skipped` : "";
           setStatus(`Import complete: ${res.inserted} → New/Uncontacted, ${res.savedDuplicates} → Duplicate Review, ${res.savedCorrections ?? res.savedRejected} → Data Correction${skipTxt}.`, "success");
           render();
-        } catch (err) { setStatus(err.message, "error"); }
+        } catch (err) {
+          setStatus(err.message || "Excel commit failed.", "error");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = origLabel;
+        }
       });
     }
 

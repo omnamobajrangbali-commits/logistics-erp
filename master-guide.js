@@ -1236,5 +1236,49 @@
     return true;
   }
 
-  window.erpMasterGuide = { open, renderHub, openPlainModal };
+  function detectActiveModuleCode() {
+    const activeTab = document.querySelector("#erpWinTabs .erp-win-tab.is-active");
+    const tabCode = activeTab?.dataset?.tcode || activeTab?.dataset?.winKey || activeTab?.dataset?.code || "";
+    const screenEl = document.getElementById("erpActiveScreenCode");
+    const screenCode = screenEl?.textContent?.trim() || "";
+    const raw = (tabCode || screenCode || "").trim().toUpperCase();
+    if (/LDM|LEAD/i.test(raw)) return "LDM-01";
+    const m = raw.match(/\b([A-Z]{2,5}-\d{2,3})\b/);
+    if (m) return m[1];
+    const modHost = document.getElementById("companyModuleContainer");
+    if (modHost?.querySelector(".ldm4-shell")) return "LDM-01";
+    if (modHost?.querySelector(".vm2-shell")) return "VHC-02";
+    if (modHost?.querySelector(".emp-window")) return "EMP-01";
+    if (modHost?.querySelector(".dep-window")) return "DEP-01";
+    if (modHost?.querySelector(".glm-shell")) return "GL-01";
+    if (modHost?.querySelector(".gst-shell")) return "GST-01";
+    if (modHost?.querySelector(".txm-shell")) return "TAX-01";
+    if (modHost?.querySelector(".otc-shell")) return "QTN-01";
+    if (modHost?.querySelector(".enq-shell")) return "ENQ-01";
+    return raw || "DOC-01";
+  }
+
+  if (typeof document !== "undefined" && !window.__erpWinGuideBound) {
+    window.__erpWinGuideBound = true;
+    document.addEventListener("click", (ev) => {
+      const gBtn = ev.target?.closest?.("#erpWinGuideBtn");
+      const rBtn = ev.target?.closest?.("#erpWinRelBtn");
+      if (!gBtn && !rBtn) return;
+      ev.preventDefault();
+      const mode = rBtn ? "relationship" : "guide";
+      const code = detectActiveModuleCode();
+      const ldmBtn = document.querySelector(`.ldm4-shell ${mode === "relationship" ? "[data-rel]" : "[data-guide]"}`);
+      if (code === "LDM-01" && ldmBtn) {
+        ldmBtn.click();
+        return;
+      }
+      if (code === "DOC-01" || !code) {
+        open("", { tab: mode === "relationship" ? "connections" : "howto" });
+        return;
+      }
+      openPlainModal(code, { mode });
+    });
+  }
+
+  window.erpMasterGuide = { open, renderHub, openPlainModal, detectActiveModuleCode };
 })();

@@ -49,12 +49,39 @@ function setCachedMeta(cid, data) {
   }
 }
 
+const LDM_TEMPLATE_CACHE = new Map();
+
+function getCachedTemplate(cid) {
+  const key = String(cid);
+  const entry = LDM_TEMPLATE_CACHE.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.at > LDM_API_CACHE_TTL_MS) {
+    LDM_TEMPLATE_CACHE.delete(key);
+    return null;
+  }
+  return entry.buf;
+}
+
+function setCachedTemplate(cid, buf) {
+  const key = String(cid);
+  if (LDM_TEMPLATE_CACHE.has(key)) LDM_TEMPLATE_CACHE.delete(key);
+  LDM_TEMPLATE_CACHE.set(key, { at: Date.now(), buf });
+  while (LDM_TEMPLATE_CACHE.size > LDM_API_CACHE_MAX_COMPANIES) {
+    const oldestKey = LDM_TEMPLATE_CACHE.keys().next().value;
+    if (oldestKey === undefined) break;
+    LDM_TEMPLATE_CACHE.delete(oldestKey);
+  }
+}
+
 function invalidateLdmMetaCache(cid) {
   if (cid === undefined || cid === null) {
     LDM_META_CACHE.clear();
+    LDM_TEMPLATE_CACHE.clear();
     return;
   }
-  LDM_META_CACHE.delete(String(cid));
+  const key = String(cid);
+  LDM_META_CACHE.delete(key);
+  LDM_TEMPLATE_CACHE.delete(key);
 }
 
 const READONLY_POST_PATHS = new Set([
@@ -431,6 +458,33 @@ function cleanText(v, max = 2000) {
   return String(v).trim().slice(0, max);
 }
 
+// Strictly normalize empty/whitespace source_record_ref to SQL NULL (prevents ux_leads_company_source_ref_active collisions)
+function normSourceRefSql(v, max = 180) {
+  const s = cleanStr(v, max);
+  return s ? s : null;
+}
+
+function sourceRefKey(sourceCode, ref) {
+  const sc = cleanStr(sourceCode, 40).toUpperCase();
+  const r = cleanStr(ref, 180).toLowerCase();
+  return r ? `${sc}||${r}` : "";
+}
+
+function isSourceRefUniqueError(err) {
+  if (String(err?.code || "") !== "23505") return false;
+  const msg = `${err?.constraint || ""} ${err?.message || ""} ${err?.detail || ""}`.toLowerCase();
+  return msg.includes("ux_leads_company_source_ref_active") || msg.includes("source_record_ref");
+}
+
+function appendRefToRemarks(remarks, origRef) {
+  const ref = cleanStr(origRef, 180);
+  const base = cleanText(remarks, 1500);
+  if (!ref) return base;
+  const tag = `[Orig Source Ref: ${ref}]`;
+  if (base.includes(tag)) return base;
+  return base ? `${base} ${tag}`.slice(0, 1800) : tag;
+}
+
 function safeExcelCell(v) {
   const s = v === undefined || v === null ? "" : String(v);
   return /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
@@ -802,9 +856,9 @@ function buildSideBySideDiff(existing, incoming) {
  * Returns:
  *   { bucket: "new" | "duplicate" | "possible" | "rejected", level: 0|1|2|3, flagType, reason, matched_lead_code, matched_lead_id, similarity, target_stage }
  */
-function classifyCandidate(candidate, existingPool, sourceMapByCode, { isUpdateMode = false } = {}) {
+function classifyCandidate(candidate, existingPool, sourceMapByCode, { isUpdateMode = false, seenActiveRefs = null } = {}) {
   const srcCode = cleanStr(candidate.source_code, 40).toUpperCase();
-  const srcRef = cleanStr(candidate.source_record_ref, 180);
+  const srcRef = normSourceRefSql(candidate.source_record_ref, 180) || "";
   const biz = cleanStr(candidate.business_name, 240);
   const person = cleanStr(candidate.contact_person, 180);
   const mobileRaw = cleanStr(candidate.mobile_number, 60);
@@ -854,21 +908,55 @@ function classifyCandidate(candidate, existingPool, sourceMapByCode, { isUpdateM
   const cCore = normCompanyCore(biz);
   const cMob = normMobile(mobileRaw);
   const cEmail = normEmail(emailRaw);
-  const cRefLow = srcRef.toLowerCase();
+  const cRefKey = sourceRefKey(srcCode, srcRef);
   const cFp = buildDuplicateFingerprint({ source_code: srcCode, business_name: biz, contact_person: person, mobile_number: mobileRaw, email_id: emailRaw, address: addr });
 
   let possibleMatch = null;
   let fuzzyMatch = null;
   const selfId = Number(candidate.exclude_lead_id || 0);
 
+  // Fast O(1) active Source+Ref check aligned with ux_leads_company_source_ref_active (ignores workflow_stage)
+  if (cRefKey && seenActiveRefs && seenActiveRefs.has(cRefKey)) {
+    const owner = seenActiveRefs.get(cRefKey);
+    if (!selfId || Number(owner?.lead_id || 0) !== selfId) {
+      const refLabel = owner?.lead_code || owner?._rowLabel || "Existing Lead";
+      return {
+        bucket: "duplicate",
+        level: 1,
+        flagType: "DUPLICATE_SOURCE_REF",
+        target_stage: "DUPLICATE_REVIEW",
+        reason: `DUPLICATE SOURCE REF: ${srcCode} / ${srcRef} already exists in ${refLabel} (routed to Duplicate Review)`,
+        matched_lead_code: refLabel,
+        matched_lead_id: owner?.lead_id || null,
+        similarity: 1
+      };
+    }
+  }
+
   for (const ex of existingPool) {
     if (selfId && Number(ex.lead_id) === selfId) continue;
     const exStatus = String(ex.record_status || "Active");
     const exStage = String(ex.workflow_stage || "").toUpperCase();
+    const exSrc = cleanStr(ex.source_code, 40).toUpperCase();
+    const exRefKey = sourceRefKey(exSrc, ex.source_record_ref);
+    const refLabel = ex.lead_code || ex._rowLabel || "Existing Lead";
+
+    // Level 1: Exact Company + Source ID + Source Record Ref across ALL Active rows (matches ux_leads_company_source_ref_active!)
+    if (cRefKey && exRefKey && exStatus === "Active" && exRefKey === cRefKey) {
+      return {
+        bucket: "duplicate",
+        level: 1,
+        flagType: "DUPLICATE_SOURCE_REF",
+        target_stage: "DUPLICATE_REVIEW",
+        reason: `DUPLICATE SOURCE REF: ${srcCode} / ${srcRef} already exists in ${refLabel} (routed to Duplicate Review)`,
+        matched_lead_code: refLabel,
+        matched_lead_id: ex.lead_id || null,
+        similarity: 1
+      };
+    }
+
     if (exStatus !== "Active" || exStage === "DISCARDED" || exStage === "DUPLICATE_REVIEW") continue;
 
-    const exSrc = cleanStr(ex.source_code, 40).toUpperCase();
-    const exRefLow = cleanStr(ex.source_record_ref, 180).toLowerCase();
     const exMob = normMobile(ex.contact_number || ex.mobile_number);
     const exEmail = normEmail(ex.email_id || ex.email);
     const exBiz = ex.company_name || ex.business_name || "";
@@ -881,21 +969,6 @@ function classifyCandidate(candidate, existingPool, sourceMapByCode, { isUpdateM
       email_id: exEmail,
       address: ex.address
     });
-    const refLabel = ex.lead_code || ex._rowLabel || "Existing Lead";
-
-    // Level 1: Exact Company + Source ID + Source Record Ref -> prevent repeated import
-    if (cRefLow && exRefLow && exSrc === srcCode && exRefLow === cRefLow) {
-      return {
-        bucket: "rejected",
-        level: 1,
-        flagType: "SOURCE_REF",
-        target_stage: "DUPLICATE_REVIEW",
-        reason: `LEVEL 1 BLOCK [Source Ref]: ${srcCode} / ${srcRef} already imported in ${refLabel}`,
-        matched_lead_code: refLabel,
-        matched_lead_id: ex.lead_id || null,
-        similarity: 1
-      };
-    }
 
     // Level 2A: Identical normalized lead data -> skip repeated record
     if (cFp && exFp && cFp === exFp) {
@@ -1029,7 +1102,8 @@ async function ensureSchema(pool) {
     if (leadsReg.rows[0]?.tbl_exists) {
       const alters = [
         `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS source_code VARCHAR(40) DEFAULT ''`,
-        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS source_record_ref VARCHAR(180) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS source_record_ref VARCHAR(180) DEFAULT NULL`,
+        `ALTER TABLE public.leads ALTER COLUMN source_record_ref SET DEFAULT NULL`,
         `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS email_id VARCHAR(180) DEFAULT ''`,
         `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS enquiry_type_code VARCHAR(40) DEFAULT 'ENQ-010'`,
         `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS enquiry_type_name VARCHAR(160) DEFAULT 'Requirement Not Identified'`,
@@ -1324,6 +1398,35 @@ async function fetchAllLeads(pool, cid, dbActive) {
     [cid]
   );
   return r.rows || [];
+}
+
+// Lean projection for fast duplicate screening & Excel upload (far lower latency & RAM than SELECT *)
+async function fetchLeadsForDedup(pool, cid, dbActive) {
+  if (!dbActive) return getMemStore(cid).leads;
+  const r = await pool.query(
+    `SELECT lead_id, lead_code, source_id, source_code, lead_source, source_record_ref,
+            company_name, contact_person_name, contact_number, email_id, address,
+            duplicate_fingerprint, record_status, workflow_stage,
+            enquiry_type_code, enquiry_type_name, collection_date, remarks
+     FROM public.leads
+     WHERE company_id=$1
+     ORDER BY lead_id DESC
+     LIMIT 10000`,
+    [cid]
+  );
+  return r.rows || [];
+}
+
+function buildActiveRefMap(rows) {
+  const map = new Map();
+  for (const ex of rows || []) {
+    if (String(ex.record_status || "Active") !== "Active") continue;
+    const key = sourceRefKey(ex.source_code, ex.source_record_ref);
+    if (key && !map.has(key)) {
+      map.set(key, { lead_id: ex.lead_id || null, lead_code: ex.lead_code || ex._rowLabel || "Existing Lead" });
+    }
+  }
+  return map;
 }
 
 function normalizeOutRow(r) {
@@ -2117,13 +2220,18 @@ async function handleRequest(ctx) {
       }
     }
 
-    // 4. Download Lead_Import_Template.xlsx (with LIVE VLOOKUP formulas!)
+    // 4. Download Lead_Import_Template.xlsx (with LIVE VLOOKUP formulas, 30s cached per company!)
     if (method === "GET" && urlPath === "/api/ldm-leads/excel/template.xlsx") {
-      const { sources, enquiryTypes } = await fetchMasters(pool, cid, dbActive, meName, meId);
-      const buf = Buffer.from(await buildLeadTemplateWorkbook(sources, enquiryTypes));
+      let buf = getCachedTemplate(cid);
+      if (!buf) {
+        const { sources, enquiryTypes } = await fetchMasters(pool, cid, dbActive, meName, meId);
+        buf = Buffer.from(await buildLeadTemplateWorkbook(sources, enquiryTypes));
+        setCachedTemplate(cid, buf);
+      }
       res.writeHead(200, {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": 'attachment; filename="Lead_Import_Template.xlsx"',
+        "Content-Length": String(buf.length),
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "no-store"
       });
@@ -2625,10 +2733,11 @@ async function handleRequest(ctx) {
       const b = await readBody(req, 256 * 1024);
       const [{ sources }, all] = await Promise.all([
         fetchMasters(pool, cid, dbActive, meName, meId),
-        fetchAllLeads(pool, cid, dbActive)
+        fetchLeadsForDedup(pool, cid, dbActive)
       ]);
       const sourceMapByCode = new Map(sources.map((s) => [String(s.source_code).toUpperCase(), s]));
-      const result = classifyCandidate(b || {}, all, sourceMapByCode);
+      const seenActiveRefs = buildActiveRefMap(all);
+      const result = classifyCandidate(b || {}, all, sourceMapByCode, { seenActiveRefs });
       return sendJson(res, 200, { success: true, result });
     }
 
@@ -2637,9 +2746,10 @@ async function handleRequest(ctx) {
       const b = await readBody(req, 256 * 1024);
       const [{ sources, enquiryTypes }, all] = await Promise.all([
         fetchMasters(pool, cid, dbActive, meName, meId),
-        fetchAllLeads(pool, cid, dbActive)
+        fetchLeadsForDedup(pool, cid, dbActive)
       ]);
       const sourceMapByCode = new Map(sources.map((s) => [String(s.source_code).toUpperCase(), s]));
+      const seenActiveRefs = buildActiveRefMap(all);
       const srcCode = cleanStr(b.source_code, 40).toUpperCase();
       const srcObj = sourceMapByCode.get(srcCode) || null;
       const enqCodeRaw = cleanStr(b.enquiry_type_code, 40).toUpperCase();
@@ -2652,9 +2762,10 @@ async function handleRequest(ctx) {
       const enqObj = enqMatched
         || (!enqInvalid ? (enquiryTypes.find((e) => String(e.code).toUpperCase() === "ENQ-010") || enquiryTypes[0] || { code: "", name: "" }) : { code: "", name: enqNameRaw });
 
+      const origSrcRef = normSourceRefSql(b.source_record_ref, 180);
       const candidate = {
         source_code: srcCode,
-        source_record_ref: cleanStr(b.source_record_ref, 180),
+        source_record_ref: origSrcRef,
         business_name: cleanStr(b.business_name, 240),
         contact_person: cleanStr(b.contact_person, 180),
         mobile_number: cleanStr(b.mobile_number, 60),
@@ -2669,16 +2780,20 @@ async function handleRequest(ctx) {
         remarks: cleanText(b.remarks, 1500)
       };
 
-      const check = classifyCandidate(candidate, all, sourceMapByCode);
+      const check = classifyCandidate(candidate, all, sourceMapByCode, { seenActiveRefs });
       const forceAllowPossible = Boolean(b.confirm_possible);
       const autoRoute = b.autoRoute !== false;
       const saveToBucket = Boolean(b.save_to_bucket);
 
       const persistNewLead = async (targetStage, flagType, reason, matchedCode, matchedId, entryMethod = "ldm_v4") => {
         const recordStatus = stageToRecordStatus(targetStage);
+        const isDupRef = flagType === "DUPLICATE_SOURCE_REF" || flagType === "SOURCE_REF";
+        const refToStore = isDupRef ? null : normSourceRefSql(candidate.source_record_ref, 180);
+        const remarksToStore = isDupRef && origSrcRef ? appendRefToRemarks(candidate.remarks, origSrcRef) : candidate.remarks;
         const fp = buildDuplicateFingerprint(candidate);
         const cs = computeContactStatuses({ contact_number: candidate.mobile_number, email_id: candidate.email_id, alternate_mobile: candidate.alternate_mobile, alternate_email: candidate.alternate_email });
-        const snap = snapshotLead({ ...candidate, source_name: srcObj?.source_name || "" });
+        const snap = snapshotLead({ ...candidate, source_name: srcObj?.source_name || "", source_record_ref: origSrcRef || "" });
+        if (isDupRef && origSrcRef) snap.duplicate_source_ref = origSrcRef;
         const nowIso = new Date().toISOString();
         if (!dbActive) {
           const st = getMemStore(cid);
@@ -2690,7 +2805,7 @@ async function handleRequest(ctx) {
             source_id: srcObj?.source_id || null,
             source_code: srcCode,
             lead_source: srcObj?.source_name || "",
-            source_record_ref: candidate.source_record_ref,
+            source_record_ref: refToStore,
             company_name: candidate.business_name,
             contact_person_name: candidate.contact_person,
             contact_number: candidate.mobile_number,
@@ -2701,7 +2816,7 @@ async function handleRequest(ctx) {
             enquiry_type_code: candidate.enquiry_type_code,
             enquiry_type_name: candidate.enquiry_type_name,
             collection_date: candidate.collection_date,
-            remarks: candidate.remarks,
+            remarks: remarksToStore,
             duplicate_fingerprint: fp,
             record_status: recordStatus,
             workflow_stage: targetStage,
@@ -2730,7 +2845,7 @@ async function handleRequest(ctx) {
         }
         const seqRes = await pool.query(`SELECT COALESCE(MAX(NULLIF((regexp_match(lead_code,'([0-9]+)$'))[1],'')::bigint),0)+1 AS n FROM public.leads WHERE company_id=$1`, [cid]);
         const leadCode = formatLeadCode(Number(seqRes.rows[0]?.n || 1));
-        const ins = await pool.query(
+        const runInsert = (stStage, stStatus, stFlag, stReason, stRef, stRemarks, stSnap) => pool.query(
           `INSERT INTO public.leads (
             company_id, lead_code, source_id, source_code, lead_source, source_record_ref,
             company_name, contact_person_name, contact_number, alternate_mobile, email_id, alternate_email, address,
@@ -2741,33 +2856,42 @@ async function handleRequest(ctx) {
           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28::jsonb,$29,$30,$31,$30)
           RETURNING *`,
           [
-            cid, leadCode, srcObj?.source_id || null, srcCode, srcObj?.source_name || "", candidate.source_record_ref,
+            cid, leadCode, srcObj?.source_id || null, srcCode, srcObj?.source_name || "", stRef,
             candidate.business_name, candidate.contact_person, candidate.mobile_number, candidate.alternate_mobile, candidate.email_id, candidate.alternate_email, candidate.address,
-            candidate.enquiry_type_code, candidate.enquiry_type_name, candidate.collection_date, candidate.remarks,
-            fp, recordStatus, targetStage, flagType || "", targetStage === "NEW_UNCONTACTED" ? "" : reason,
-            targetStage === "NEW_UNCONTACTED" ? "" : (matchedCode || ""), targetStage === "NEW_UNCONTACTED" ? null : (matchedId || null),
+            candidate.enquiry_type_code, candidate.enquiry_type_name, candidate.collection_date, stRemarks,
+            fp, stStatus, stStage, stFlag || "", stStage === "NEW_UNCONTACTED" ? "" : stReason,
+            stStage === "NEW_UNCONTACTED" ? "" : (matchedCode || ""), stStage === "NEW_UNCONTACTED" ? null : (matchedId || null),
             cs.mobile_verified_status, cs.email_verified_status,
             cs.has_any_usable_contact ? "Format Checked Only" : "Needs Correction",
-            JSON.stringify(snap), entryMethod, meName, meId
+            JSON.stringify(stSnap), entryMethod, meName, meId
           ]
         );
+        let ins;
+        try {
+          ins = await runInsert(targetStage, recordStatus, flagType, reason, refToStore, remarksToStore, snap);
+        } catch (insErr) {
+          if (isSourceRefUniqueError(insErr)) {
+            const fbSnap = { ...snap, duplicate_source_ref: origSrcRef || "" };
+            const fbReason = `DUPLICATE SOURCE REF: ${srcCode} / ${origSrcRef || ""} already exists (routed to Duplicate Review)`;
+            ins = await runInsert("DUPLICATE_REVIEW", stageToRecordStatus("DUPLICATE_REVIEW"), "DUPLICATE_SOURCE_REF", fbReason, null, appendRefToRemarks(candidate.remarks, origSrcRef), fbSnap);
+          } else {
+            throw insErr;
+          }
+        }
         const created = ins.rows[0];
         await appendHistory(pool, cid, true, {
           lead_id: created.lead_id, lead_code: created.lead_code, event_type: "CREATED",
-          from_stage: "", to_stage: targetStage,
-          reason: targetStage === "NEW_UNCONTACTED" ? "Manual lead created & routed to New / Uncontacted" : reason,
+          from_stage: "", to_stage: created.workflow_stage || targetStage,
+          reason: (created.workflow_stage || targetStage) === "NEW_UNCONTACTED" ? "Manual lead created & routed to New / Uncontacted" : (created.duplicate_reason || reason),
           actor_name: meName, actor_user_id: meId
         });
         return created;
       };
 
-      // Prevent repeated Level-1 Source Record Reference import
-      if (check.flagType === "SOURCE_REF" && !saveToBucket) {
-        if (autoRoute) {
-          const row = await persistNewLead("DUPLICATE_REVIEW", "SOURCE_REF", check.reason, check.matched_lead_code, check.matched_lead_id);
-          return sendJson(res, 201, { success: true, autoRouted: true, bucket: "duplicate", routedTo: "DUPLICATE_REVIEW", message: check.reason, lead: normalizeOutRow(row) });
-        }
-        return sendJson(res, 409, { success: false, bucket: "duplicate", level: 1, message: check.reason, matched_lead_code: check.matched_lead_code });
+      // Route duplicate Source Record Reference cleanly to Duplicate Review (never HTTP 409!)
+      if ((check.flagType === "DUPLICATE_SOURCE_REF" || check.flagType === "SOURCE_REF") && !saveToBucket) {
+        const row = await persistNewLead("DUPLICATE_REVIEW", "DUPLICATE_SOURCE_REF", check.reason, check.matched_lead_code, check.matched_lead_id);
+        return sendJson(res, 201, { success: true, autoRouted: true, bucket: "duplicate", routedTo: "DUPLICATE_REVIEW", message: check.reason, lead: normalizeOutRow(row) });
       }
 
       if (check.bucket === "rejected" && !saveToBucket) {
@@ -2840,13 +2964,14 @@ async function handleRequest(ctx) {
 
       const [{ sources, enquiryTypes }, existing] = await Promise.all([
         fetchMasters(pool, cid, dbActive, meName, meId),
-        fetchAllLeads(pool, cid, dbActive)
+        fetchLeadsForDedup(pool, cid, dbActive)
       ]);
       const sourceMapByCode = new Map(sources.map((s) => [String(s.source_code).toUpperCase(), s]));
       const enquiryMapByName = new Map(enquiryTypes.map((e) => [String(e.name).toLowerCase(), e]));
       const enquiryMapByCode = new Map(enquiryTypes.map((e) => [String(e.code).toUpperCase(), e]));
 
       const seenPool = [...existing];
+      const seenActiveRefs = buildActiveRefMap(existing);
       const buckets = { newRows: [], duplicateRows: [], possibleRows: [], rejectedRows: [] };
       const validationReport = [];
 
@@ -2854,14 +2979,24 @@ async function handleRequest(ctx) {
         if (rowNum === 1) return;
         const mapped = mapExcelRow(ws, row, colMap, sourceMapByCode, enquiryMapByName, enquiryMapByCode);
         if (!mapped) return;
-        const resClass = classifyCandidate(mapped, seenPool, sourceMapByCode, { isUpdateMode: mode === "update" });
+        // Strictly normalize empty/whitespace source_record_ref to null
+        const origRef = normSourceRefSql(mapped.source_record_ref, 180);
+        mapped.source_record_ref = origRef;
+
+        const resClass = classifyCandidate(mapped, seenPool, sourceMapByCode, {
+          isUpdateMode: mode === "update",
+          seenActiveRefs
+        });
+        const isDupRef = resClass.flagType === "DUPLICATE_SOURCE_REF" || resClass.flagType === "SOURCE_REF";
         const enrichedRow = {
           row_no: rowNum,
           ...mapped,
-          bucket: resClass.bucket,
+          source_record_ref: isDupRef ? null : origRef,
+          original_source_record_ref: origRef,
+          bucket: isDupRef ? "duplicate" : resClass.bucket,
           level: resClass.level,
-          flagType: resClass.flagType || "",
-          target_stage: resClass.target_stage || "NEW_UNCONTACTED",
+          flagType: isDupRef ? "DUPLICATE_SOURCE_REF" : (resClass.flagType || ""),
+          target_stage: isDupRef ? "DUPLICATE_REVIEW" : (resClass.target_stage || "NEW_UNCONTACTED"),
           similarity: resClass.similarity || 0,
           duplicate_reason: resClass.reason,
           matched_lead_code: resClass.matched_lead_code,
@@ -2869,9 +3004,9 @@ async function handleRequest(ctx) {
         };
         validationReport.push({
           row_no: rowNum,
-          bucket: resClass.bucket,
-          target_stage: resClass.target_stage || "NEW_UNCONTACTED",
-          flag_type: resClass.flagType || "",
+          bucket: enrichedRow.bucket,
+          target_stage: enrichedRow.target_stage,
+          flag_type: enrichedRow.flagType,
           matched_lead_code: resClass.matched_lead_code || "",
           source_code: mapped.source_code || "",
           business_name: mapped.business_name || "",
@@ -2879,14 +3014,16 @@ async function handleRequest(ctx) {
           email_id: mapped.email_id || "",
           reason: resClass.reason || ""
         });
-        if (resClass.bucket === "new") {
+        const refKey = sourceRefKey(mapped.source_code, origRef);
+        if (enrichedRow.bucket === "new") {
           buckets.newRows.push(enrichedRow);
+          if (refKey) seenActiveRefs.set(refKey, { lead_id: null, lead_code: `ROW-${rowNum}`, _rowLabel: `Row #${rowNum}` });
           seenPool.push({
             lead_id: null,
             lead_code: `ROW-${rowNum}`,
             _rowLabel: `Row #${rowNum}`,
             source_code: mapped.source_code,
-            source_record_ref: mapped.source_record_ref,
+            source_record_ref: origRef,
             company_name: mapped.business_name,
             contact_person_name: mapped.contact_person,
             contact_number: mapped.mobile_number,
@@ -2895,16 +3032,17 @@ async function handleRequest(ctx) {
             record_status: "Active",
             workflow_stage: "NEW_UNCONTACTED"
           });
-        } else if (resClass.bucket === "duplicate") {
+        } else if (enrichedRow.bucket === "duplicate") {
           buckets.duplicateRows.push(enrichedRow);
-        } else if (resClass.bucket === "possible") {
+        } else if (enrichedRow.bucket === "possible") {
           buckets.possibleRows.push(enrichedRow);
+          if (refKey) seenActiveRefs.set(refKey, { lead_id: null, lead_code: `ROW-${rowNum}`, _rowLabel: `Row #${rowNum}` });
           seenPool.push({
             lead_id: null,
             lead_code: `ROW-${rowNum}`,
             _rowLabel: `Row #${rowNum}`,
             source_code: mapped.source_code,
-            source_record_ref: mapped.source_record_ref,
+            source_record_ref: origRef,
             company_name: mapped.business_name,
             contact_person_name: mapped.contact_person,
             contact_number: mapped.mobile_number,
@@ -2914,6 +3052,10 @@ async function handleRequest(ctx) {
             workflow_stage: "NEW_UNCONTACTED"
           });
         } else {
+          // Ensure rejected rows never keep a colliding active ref either
+          if (refKey && seenActiveRefs.has(refKey)) {
+            enrichedRow.source_record_ref = null;
+          }
           buckets.rejectedRows.push(enrichedRow);
         }
       });
@@ -2939,101 +3081,14 @@ async function handleRequest(ctx) {
         });
       }
 
-      // Commit mode: clean rows -> NEW_UNCONTACTED; strong/possible duplicates -> DUPLICATE_REVIEW (never auto-merged/deleted!);
-      // missing/unusable contact or invalid source -> DATA_CORRECTION; exact repeated SOURCE_REF/EXACT already queued -> skipped cleanly!
-      let inserted = 0, updated = 0, savedDuplicates = 0, savedCorrections = 0, skippedRepeated = 0;
-      const nowIso = new Date().toISOString();
-
-      const insertRecord = async (r, targetStage) => {
-        const srcObj = sourceMapByCode.get(String(r.source_code || "").toUpperCase()) || null;
-        const fp = buildDuplicateFingerprint(r);
-        const recordStatus = stageToRecordStatus(targetStage);
-        const cs = computeContactStatuses({ contact_number: r.mobile_number, email_id: r.email_id });
-        const snap = snapshotLead({ ...r, source_name: srcObj?.source_name || r.source_name || "" });
-        if (!dbActive) {
-          const st = getMemStore(cid);
-          const leadId = ++st.seq.lead;
-          const row = {
-            lead_id: leadId,
-            company_id: cid,
-            lead_code: formatLeadCode(leadId),
-            source_id: srcObj?.source_id || null,
-            source_code: r.source_code || "",
-            lead_source: srcObj?.source_name || r.source_name || "",
-            source_record_ref: r.source_record_ref || "",
-            company_name: r.business_name || "",
-            contact_person_name: r.contact_person || "",
-            contact_number: r.mobile_number || "",
-            email_id: r.email_id || "",
-            address: r.address || "",
-            enquiry_type_code: r.enquiry_type_code || "ENQ-010",
-            enquiry_type_name: r.enquiry_type_name || "Requirement Not Identified",
-            collection_date: r.collection_date || null,
-            remarks: r.remarks || "",
-            duplicate_fingerprint: fp,
-            record_status: recordStatus,
-            workflow_stage: targetStage,
-            duplicate_flag_type: targetStage === "NEW_UNCONTACTED" ? "" : (r.flagType || ""),
-            duplicate_reason: targetStage === "NEW_UNCONTACTED" ? "" : r.duplicate_reason,
-            matched_lead_code: targetStage === "NEW_UNCONTACTED" ? "" : (r.matched_lead_code || ""),
-            matched_lead_id: targetStage === "NEW_UNCONTACTED" ? null : (r.matched_lead_id || null),
-            mobile_invalid: false,
-            email_invalid: false,
-            mobile_verified_status: cs.mobile_verified_status,
-            email_verified_status: cs.email_verified_status,
-            verification_status: cs.has_any_usable_contact ? "Format Checked Only" : "Needs Correction",
-            original_snapshot: snap,
-            created_by: meName,
-            created_at: nowIso,
-            updated_at: nowIso
-          };
-          st.leads.unshift(row);
-          await appendHistory(pool, cid, false, {
-            lead_id: leadId, lead_code: row.lead_code, event_type: "EXCEL_IMPORT",
-            from_stage: "", to_stage: targetStage,
-            reason: targetStage === "NEW_UNCONTACTED" ? `Excel row #${r.row_no} imported → New / Uncontacted` : r.duplicate_reason,
-            actor_name: meName, actor_user_id: meId
-          });
-          return;
-        }
-        const seqRes = await pool.query(`SELECT COALESCE(MAX(NULLIF((regexp_match(lead_code,'([0-9]+)$'))[1],'')::bigint),0)+1 AS n FROM public.leads WHERE company_id=$1`, [cid]);
-        const leadCode = formatLeadCode(Number(seqRes.rows[0]?.n || 1));
-        const ins = await pool.query(
-          `INSERT INTO public.leads (
-            company_id, lead_code, source_id, source_code, lead_source, source_record_ref,
-            company_name, contact_person_name, contact_number, email_id, address,
-            enquiry_type_code, enquiry_type_name, collection_date, remarks,
-            duplicate_fingerprint, record_status, workflow_stage, duplicate_flag_type, duplicate_reason,
-            matched_lead_code, matched_lead_id, mobile_verified_status, email_verified_status,
-            verification_status, original_snapshot, entry_method, created_by, created_by_user_id, updated_by
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26::jsonb,'excel_ldm_v4',$27,$28,$27)
-          RETURNING lead_id, lead_code`,
-          [
-            cid, leadCode, srcObj?.source_id || null, r.source_code || "", srcObj?.source_name || r.source_name || "", r.source_record_ref || "",
-            r.business_name || "", r.contact_person || "", r.mobile_number || "", r.email_id || "", r.address || "",
-            r.enquiry_type_code || "ENQ-010", r.enquiry_type_name || "Requirement Not Identified", r.collection_date || null, r.remarks || "",
-            fp, recordStatus, targetStage, targetStage === "NEW_UNCONTACTED" ? "" : (r.flagType || ""), targetStage === "NEW_UNCONTACTED" ? "" : r.duplicate_reason,
-            targetStage === "NEW_UNCONTACTED" ? "" : (r.matched_lead_code || ""), targetStage === "NEW_UNCONTACTED" ? null : (r.matched_lead_id || null),
-            cs.mobile_verified_status, cs.email_verified_status,
-            cs.has_any_usable_contact ? "Format Checked Only" : "Needs Correction",
-            JSON.stringify(snap), meName, meId
-          ]
-        );
-        if (ins.rows[0]) {
-          await appendHistory(pool, cid, true, {
-            lead_id: ins.rows[0].lead_id, lead_code: ins.rows[0].lead_code, event_type: "EXCEL_IMPORT",
-            from_stage: "", to_stage: targetStage,
-            reason: targetStage === "NEW_UNCONTACTED" ? `Excel row #${r.row_no} imported → New / Uncontacted` : r.duplicate_reason,
-            actor_name: meName, actor_user_id: meId
-          });
-        }
-      };
-
       if (mode === "update") {
+        let updated = 0;
+        const nowIso = new Date().toISOString();
         for (const r of buckets.newRows) {
+          const origRefLow = (r.original_source_record_ref || "").toLowerCase();
           const matchLead = existing.find((ex) =>
             (r.lead_code && ex.lead_code === r.lead_code) ||
-            (r.source_record_ref && ex.source_code === r.source_code && String(ex.source_record_ref || "").toLowerCase() === r.source_record_ref.toLowerCase())
+            (origRefLow && ex.source_code === r.source_code && String(ex.source_record_ref || "").trim().toLowerCase() === origRefLow)
           );
           if (!matchLead) continue;
           const srcObj = sourceMapByCode.get(String(r.source_code || "").toUpperCase()) || null;
@@ -3067,34 +3122,303 @@ async function handleRequest(ctx) {
         return sendJson(res, 200, { success: true, mode: "update", updated, summary, validationReport });
       }
 
-      for (const r of buckets.newRows) { await insertRecord(r, "NEW_UNCONTACTED"); inserted++; }
-      // Possible matches go to Duplicate Review (never auto-merged!) unless caller explicitly forces includePossible
-      for (const r of buckets.possibleRows) {
-        if (includePossible) {
-          await insertRecord(r, "NEW_UNCONTACTED");
-          inserted++;
-        } else if (saveSkippedToTabs) {
-          await insertRecord(r, "DUPLICATE_REVIEW");
-          savedDuplicates++;
+      // Build flat commit plan — duplicate source_record_ref routes to DUPLICATE_REVIEW with SQL NULL ref + preserved metadata!
+      const commitItems = [];
+      const commitSeenRefs = buildActiveRefMap(existing);
+      let skippedRepeated = 0;
+
+      const enqueueCommitItem = (r, targetStage, forceDupRef = false) => {
+        const srcObj = sourceMapByCode.get(String(r.source_code || "").toUpperCase()) || null;
+        const origRef = normSourceRefSql(r.original_source_record_ref ?? r.source_record_ref, 180);
+        const refKey = sourceRefKey(r.source_code, origRef);
+        let effStage = targetStage;
+        let effFlag = effStage === "NEW_UNCONTACTED" ? "" : (r.flagType || "");
+        let effReason = effStage === "NEW_UNCONTACTED" ? "" : (r.duplicate_reason || "");
+        let refToStore = origRef;
+        let isDupRef = forceDupRef || effFlag === "DUPLICATE_SOURCE_REF" || effFlag === "SOURCE_REF";
+
+        // Second-line safety check against active refs inside batch & DB
+        if (origRef && refKey && commitSeenRefs.has(refKey)) {
+          isDupRef = true;
+          effStage = "DUPLICATE_REVIEW";
+          effFlag = "DUPLICATE_SOURCE_REF";
+          const owner = commitSeenRefs.get(refKey);
+          effReason = effReason || `DUPLICATE SOURCE REF: ${r.source_code || ""} / ${origRef} already exists in ${owner?.lead_code || "Existing Lead"} (routed to Duplicate Review)`;
         }
+        if (isDupRef) {
+          refToStore = null;
+        } else if (origRef && refKey) {
+          commitSeenRefs.set(refKey, { lead_id: null, lead_code: `ROW-${r.row_no}` });
+        }
+        const remarksToStore = isDupRef && origRef ? appendRefToRemarks(r.remarks, origRef) : (r.remarks || "");
+        const cs = computeContactStatuses({ contact_number: r.mobile_number, email_id: r.email_id });
+        const snap = snapshotLead({ ...r, source_name: srcObj?.source_name || r.source_name || "", source_record_ref: origRef || "" });
+        if (isDupRef && origRef) snap.duplicate_source_ref = origRef;
+        commitItems.push({
+          row_no: r.row_no,
+          src_id: srcObj?.source_id || null,
+          src_code: r.source_code || "",
+          src_name: srcObj?.source_name || r.source_name || "",
+          orig_ref: origRef,
+          ref_to_store: refToStore,
+          business_name: r.business_name || "",
+          contact_person: r.contact_person || "",
+          mobile_number: r.mobile_number || "",
+          email_id: r.email_id || "",
+          address: r.address || "",
+          enquiry_type_code: r.enquiry_type_code || "ENQ-010",
+          enquiry_type_name: r.enquiry_type_name || "Requirement Not Identified",
+          collection_date: r.collection_date || null,
+          remarks: remarksToStore,
+          fp: buildDuplicateFingerprint(r),
+          record_status: stageToRecordStatus(effStage),
+          workflow_stage: effStage,
+          flag_type: effFlag,
+          dup_reason: effReason,
+          matched_lead_code: effStage === "NEW_UNCONTACTED" ? "" : (r.matched_lead_code || ""),
+          matched_lead_id: effStage === "NEW_UNCONTACTED" ? null : (r.matched_lead_id || null),
+          mob_status: cs.mobile_verified_status,
+          em_status: cs.email_verified_status,
+          ver_status: cs.has_any_usable_contact ? "Format Checked Only" : "Needs Correction",
+          snap
+        });
+      };
+
+      for (const r of buckets.newRows) enqueueCommitItem(r, "NEW_UNCONTACTED");
+      for (const r of buckets.possibleRows) {
+        if (includePossible) enqueueCommitItem(r, "NEW_UNCONTACTED");
+        else if (saveSkippedToTabs) enqueueCommitItem(r, "DUPLICATE_REVIEW");
       }
       if (saveSkippedToTabs) {
         for (const r of buckets.duplicateRows) {
-          // Skip exact repeated imports cleanly so uploading the same file twice never floods Duplicate Review
+          // Skip exact repeated imports cleanly; route DUPLICATE_SOURCE_REF & all other duplicates to DUPLICATE_REVIEW!
           if (r.flagType === "EXACT") {
             skippedRepeated++;
             continue;
           }
-          await insertRecord(r, "DUPLICATE_REVIEW");
-          savedDuplicates++;
+          enqueueCommitItem(r, "DUPLICATE_REVIEW", r.flagType === "DUPLICATE_SOURCE_REF" || r.flagType === "SOURCE_REF");
         }
         for (const r of buckets.rejectedRows) {
-          if (r.flagType === "SOURCE_REF") {
-            skippedRepeated++;
-            continue;
+          enqueueCommitItem(r, "DATA_CORRECTION");
+        }
+      }
+
+      let inserted = 0, savedDuplicates = 0, savedCorrections = 0;
+      const tallyStage = (stg) => {
+        if (stg === "NEW_UNCONTACTED") inserted++;
+        else if (stg === "DUPLICATE_REVIEW") savedDuplicates++;
+        else savedCorrections++;
+      };
+      const nowIso = new Date().toISOString();
+
+      if (!dbActive) {
+        const st = getMemStore(cid);
+        for (const item of commitItems) {
+          const leadId = ++st.seq.lead;
+          const leadCode = formatLeadCode(leadId);
+          st.leads.unshift({
+            lead_id: leadId,
+            company_id: cid,
+            lead_code: leadCode,
+            source_id: item.src_id,
+            source_code: item.src_code,
+            lead_source: item.src_name,
+            source_record_ref: item.ref_to_store,
+            company_name: item.business_name,
+            contact_person_name: item.contact_person,
+            contact_number: item.mobile_number,
+            email_id: item.email_id,
+            address: item.address,
+            enquiry_type_code: item.enquiry_type_code,
+            enquiry_type_name: item.enquiry_type_name,
+            collection_date: item.collection_date,
+            remarks: item.remarks,
+            duplicate_fingerprint: item.fp,
+            record_status: item.record_status,
+            workflow_stage: item.workflow_stage,
+            duplicate_flag_type: item.flag_type,
+            duplicate_reason: item.dup_reason,
+            matched_lead_code: item.matched_lead_code,
+            matched_lead_id: item.matched_lead_id,
+            mobile_invalid: false,
+            email_invalid: false,
+            mobile_verified_status: item.mob_status,
+            email_verified_status: item.em_status,
+            verification_status: item.ver_status,
+            original_snapshot: item.snap,
+            created_by: meName,
+            created_at: nowIso,
+            updated_at: nowIso
+          });
+          st.history.push({
+            history_id: ++st.seq.hist,
+            company_id: cid,
+            lead_id: leadId,
+            lead_code: leadCode,
+            event_type: "EXCEL_IMPORT",
+            from_stage: "",
+            to_stage: item.workflow_stage,
+            reason: item.workflow_stage === "NEW_UNCONTACTED" ? `Excel row #${item.row_no} imported → New / Uncontacted` : item.dup_reason,
+            actor_name: meName,
+            actor_user_id: meId,
+            created_at: nowIso
+          });
+          tallyStage(item.workflow_stage);
+        }
+      } else {
+        // Fast batched multi-row INSERT inside a single transaction with SAVEPOINT fallback for 23505 collisions!
+        const INSERT_COLS = `company_id, lead_code, source_id, source_code, lead_source, source_record_ref,
+          company_name, contact_person_name, contact_number, email_id, address,
+          enquiry_type_code, enquiry_type_name, collection_date, remarks,
+          duplicate_fingerprint, record_status, workflow_stage, duplicate_flag_type, duplicate_reason,
+          matched_lead_code, matched_lead_id, mobile_verified_status, email_verified_status,
+          verification_status, original_snapshot, entry_method, created_by, created_by_user_id, updated_by`;
+        const rowValues = (item, leadCode) => [
+          cid, leadCode, item.src_id, item.src_code, item.src_name, item.ref_to_store,
+          item.business_name, item.contact_person, item.mobile_number, item.email_id, item.address,
+          item.enquiry_type_code, item.enquiry_type_name, item.collection_date, item.remarks,
+          item.fp, item.record_status, item.workflow_stage, item.flag_type, item.dup_reason,
+          item.matched_lead_code, item.matched_lead_id, item.mob_status, item.em_status,
+          item.ver_status, JSON.stringify(item.snap), "excel_ldm_v4", meName, meId, meName
+        ];
+        const buildRowPlaceholders = (rowIdx, colCount) => {
+          const base = rowIdx * colCount;
+          const parts = [];
+          for (let c = 1; c <= colCount; c++) {
+            parts.push(c === 26 ? `$${base + c}::jsonb` : `$${base + c}`);
           }
-          await insertRecord(r, "DATA_CORRECTION");
-          savedCorrections++;
+          return `(${parts.join(",")})`;
+        };
+
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const seqRes = await client.query(
+            `SELECT COALESCE(MAX(NULLIF((regexp_match(lead_code,'([0-9]+)$'))[1],'')::bigint),0) AS n
+             FROM public.leads WHERE company_id=$1`,
+            [cid]
+          );
+          let nextNum = Number(seqRes.rows[0]?.n || 0);
+          const historyEntries = [];
+          const BATCH_SIZE = 100;
+          const COL_COUNT = 30;
+
+          for (let start = 0; start < commitItems.length; start += BATCH_SIZE) {
+            const slice = commitItems.slice(start, start + BATCH_SIZE);
+            const batchCodes = slice.map(() => formatLeadCode(++nextNum));
+            const spBatch = `sp_ldm_b_${start}`;
+            await client.query(`SAVEPOINT ${spBatch}`);
+            try {
+              const params = [];
+              const placeholders = [];
+              for (let i = 0; i < slice.length; i++) {
+                placeholders.push(buildRowPlaceholders(i, COL_COUNT));
+                params.push(...rowValues(slice[i], batchCodes[i]));
+              }
+              const ins = await client.query(
+                `INSERT INTO public.leads (${INSERT_COLS}) VALUES ${placeholders.join(",")} RETURNING lead_id, lead_code, workflow_stage`,
+                params
+              );
+              await client.query(`RELEASE SAVEPOINT ${spBatch}`);
+              for (let i = 0; i < ins.rows.length; i++) {
+                const dbRow = ins.rows[i];
+                const it = slice[i];
+                tallyStage(dbRow.workflow_stage || it.workflow_stage);
+                historyEntries.push({
+                  lead_id: dbRow.lead_id,
+                  lead_code: dbRow.lead_code,
+                  to_stage: dbRow.workflow_stage || it.workflow_stage,
+                  reason: (dbRow.workflow_stage || it.workflow_stage) === "NEW_UNCONTACTED"
+                    ? `Excel row #${it.row_no} imported → New / Uncontacted`
+                    : (it.dup_reason || `Excel row #${it.row_no} routed → ${it.workflow_stage}`)
+                });
+              }
+            } catch (batchErr) {
+              await client.query(`ROLLBACK TO SAVEPOINT ${spBatch}`);
+              if (String(batchErr?.code || "") !== "23505") {
+                throw batchErr;
+              }
+              // Row-by-row SAVEPOINT fallback so a single 23505 row never aborts the batch!
+              for (let i = 0; i < slice.length; i++) {
+                const it = slice[i];
+                const lc = batchCodes[i];
+                const spRow = `sp_ldm_r_${start}_${i}`;
+                await client.query(`SAVEPOINT ${spRow}`);
+                try {
+                  const singleIns = await client.query(
+                    `INSERT INTO public.leads (${INSERT_COLS}) VALUES ${buildRowPlaceholders(0, COL_COUNT)} RETURNING lead_id, lead_code, workflow_stage`,
+                    rowValues(it, lc)
+                  );
+                  await client.query(`RELEASE SAVEPOINT ${spRow}`);
+                  const dbRow = singleIns.rows[0];
+                  tallyStage(dbRow.workflow_stage || it.workflow_stage);
+                  historyEntries.push({
+                    lead_id: dbRow.lead_id,
+                    lead_code: dbRow.lead_code,
+                    to_stage: dbRow.workflow_stage || it.workflow_stage,
+                    reason: (dbRow.workflow_stage || it.workflow_stage) === "NEW_UNCONTACTED"
+                      ? `Excel row #${it.row_no} imported → New / Uncontacted`
+                      : (it.dup_reason || `Excel row #${it.row_no} routed → ${it.workflow_stage}`)
+                  });
+                } catch (rowErr) {
+                  await client.query(`ROLLBACK TO SAVEPOINT ${spRow}`);
+                  if (String(rowErr?.code || "") !== "23505") {
+                    throw rowErr;
+                  }
+                  const fbItem = {
+                    ...it,
+                    ref_to_store: null,
+                    workflow_stage: "DUPLICATE_REVIEW",
+                    record_status: stageToRecordStatus("DUPLICATE_REVIEW"),
+                    flag_type: "DUPLICATE_SOURCE_REF",
+                    dup_reason: `DUPLICATE SOURCE REF: ${it.src_code || ""} / ${it.orig_ref || ""} already exists (routed to Duplicate Review)`,
+                    remarks: appendRefToRemarks(it.remarks, it.orig_ref),
+                    snap: { ...it.snap, duplicate_source_ref: it.orig_ref || "" }
+                  };
+                  const fbIns = await client.query(
+                    `INSERT INTO public.leads (${INSERT_COLS}) VALUES ${buildRowPlaceholders(0, COL_COUNT)} RETURNING lead_id, lead_code, workflow_stage`,
+                    rowValues(fbItem, lc)
+                  );
+                  await client.query(`RELEASE SAVEPOINT ${spRow}`);
+                  const dbRow = fbIns.rows[0];
+                  tallyStage("DUPLICATE_REVIEW");
+                  historyEntries.push({
+                    lead_id: dbRow.lead_id,
+                    lead_code: dbRow.lead_code,
+                    to_stage: "DUPLICATE_REVIEW",
+                    reason: fbItem.dup_reason
+                  });
+                }
+              }
+            }
+          }
+
+          // Batched history insert (200 rows/query instead of 500 sequential round-trips)
+          const HIST_BATCH = 200;
+          for (let hStart = 0; hStart < historyEntries.length; hStart += HIST_BATCH) {
+            const hSlice = historyEntries.slice(hStart, hStart + HIST_BATCH);
+            const hParams = [];
+            const hVals = [];
+            for (let j = 0; j < hSlice.length; j++) {
+              const b = j * 7;
+              hVals.push(`($${b + 1},$${b + 2},$${b + 3},'EXCEL_IMPORT','',$${b + 4},$${b + 5},$${b + 6},$${b + 7})`);
+              hParams.push(cid, hSlice[j].lead_id, hSlice[j].lead_code, hSlice[j].to_stage, hSlice[j].reason, meName, meId);
+            }
+            if (hVals.length) {
+              await client.query(
+                `INSERT INTO public.ldm_lead_history (company_id, lead_id, lead_code, event_type, from_stage, to_stage, reason, actor_name, actor_user_id)
+                 VALUES ${hVals.join(",")}`,
+                hParams
+              );
+            }
+          }
+
+          await client.query("COMMIT");
+        } catch (txErr) {
+          try { await client.query("ROLLBACK"); } catch {}
+          throw txErr;
+        } finally {
+          client.release();
         }
       }
 
@@ -4145,7 +4469,7 @@ async function handleRequest(ctx) {
         source_id: srcObj.source_id,
         source_code: srcObj.source_code,
         lead_source: srcObj.source_name,
-        source_record_ref: cleanStr(b.source_record_ref, 180),
+        source_record_ref: normSourceRefSql(b.source_record_ref, 180),
         company_name: cleanStr(b.business_name, 240),
         contact_person_name: cleanStr(b.contact_person, 180),
         contact_number: cleanStr(b.mobile_number, 60),
