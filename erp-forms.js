@@ -3155,11 +3155,25 @@ function renderNewCrmWorkspace(host){
   </header>
   <div class="ef-crm-body">
    <div class="ef-ops-notice">
-    <div><strong>CRM WORKSPACE</strong><p>Lead Management (LDM-01) has been removed. Share the new specification to build it fresh.</p></div>
+    <div><strong>CRM WORKSPACE · LEAD MANAGEMENT</strong><p>12-field Lead Entry, live VLOOKUP Excel Upload, Lead Register, Duplicate Leads &amp; Rejected (Red Flag) tabs.</p></div>
+   </div>
+   <div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+     <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">01 · Lead Management (LDM-01)</strong>
+     <span class="ef-section-pill">LDM-01 · CRM</span>
+    </div>
+    <div class="ef-ops-grid">
+     <article class="ef-ops-card is-blue">
+      <span>LDM-01 · LEADS</span><h3>Lead Management</h3>
+      <p>Lead Entry Form (linked to LSM-01 &amp; ETP-01 Group 03), Excel Upload with VLOOKUP template, and 3-level duplicate separation.</p>
+      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD MANAGEMENT →</button>
+     </article>
+    </div>
    </div>
   </div>
  </section>`;
  const t=$("efCrmNewTcode");if(t)t.onclick=()=>window.erpTcodeRouter?.openPalette();
+ const l=$("efCrmOpenLeads");if(l)l.onclick=()=>leadMaster({forceReload:true,forceSameTab:true});
 }
 
 function home(code,opts={}){
@@ -3765,9 +3779,15 @@ function branchMaster(opts={}){
 }
 
 function leadMaster(opts={}){
- const host=erpWindowManager.mount("LDM-01",{title:"CRM · LEAD MANAGEMENT",tcode:"LDM-01",module:"CRM",fresh:true,inSplit:Boolean(opts.inSplit),onClose:opts.onClose});
- if(!host)return;
- host.innerHTML='<section class="ef-window" style="padding:24px;"><div class="ef-ops-notice"><div><strong>LDM-01 REMOVED</strong><p>Lead Management module has been cleared. Ready for the new build instructions.</p></div></div></section>';
+ if(erpWindowManager.shouldAutoNewTab("LDM-01",opts)){
+  window.erpLaunchInNewTab?.("LDM-01");
+  return;
+ }
+ if(!opts.forceReload&&erpWindowManager.has("LDM-01")){
+  erpWindowManager.focus("LDM-01");
+  return;
+ }
+ if(typeof window.erpLeadModule==="function") return window.erpLeadModule({api,cid,home,...opts});
 }
 
 function leadSourceMaster(opts={}){
