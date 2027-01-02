@@ -12,6 +12,6 @@ async function registerResource(pool,c){
   }
   for(const f of c.fields||[])await db.query(`INSERT INTO public.erp_resource_fields(resource_code,field_key,field_name,field_group,is_sensitive,display_order) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(resource_code,field_key) DO UPDATE SET field_name=EXCLUDED.field_name,field_group=EXCLUDED.field_group,is_sensitive=EXCLUDED.is_sensitive,display_order=EXCLUDED.display_order`,[c.resourceCode,f.key,f.name,f.group||'GENERAL',f.sensitive!==false,f.order||0]);
   await db.query('COMMIT');
- }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+ }catch(e){try{await db.query('ROLLBACK');}catch{}throw e;}finally{db.release();}
 }
 module.exports={registerResource};

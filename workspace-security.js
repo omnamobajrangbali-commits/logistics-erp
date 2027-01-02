@@ -54,8 +54,13 @@
     const s=await f('/api/auth/select-company',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','x-company-id':cid},body:JSON.stringify({companyId:Number(cid)})});
     if(s.ok)r=await f('/api/security/me?cid='+encodeURIComponent(cid),{cache:'no-store',credentials:'same-origin',headers});
    }
-   const d=await r.json();
-   if(!r.ok||!d.success||String(d.companyId)!==cid)throw Object.assign(new Error(d.message||'SECURITY LOAD FAILED'),{status:r.status});
+   const raw=await r.text().catch(()=>'');
+   let d={};
+   try{d=raw?JSON.parse(raw):{};}catch{}
+   if(!r.ok||!d.success||String(d.companyId)!==cid){
+    const fallback=raw&&raw.length<200&&!/^\s*</.test(raw)?raw.trim():`HTTP ${r.status}`;
+    throw Object.assign(new Error(d.message||d.error||`SECURITY LOAD FAILED (${fallback})`),{status:r.status});
+   }
    rightsCache.set(cid,{data:d,exp:Date.now()+RIGHTS_TTL});
    return d;
   })().finally(()=>{inflight.delete(cid);});
@@ -104,6 +109,6 @@
  document.addEventListener('click',e=>{const t=e.target.closest?.('.erp-nav-tab[data-module-code]');if(t&&!moduleAllowed(t.dataset.moduleCode)){e.preventDefault();e.stopImmediatePropagation();}},true);
  new MutationObserver(()=>refresh(false)).observe(document.documentElement,{attributes:true,attributeFilter:['data-active-company-id']});
  // Coalesce DOM mutations so large screens (Module Explorer / 218 masters) don't run apply() synchronously hundreds of times.
- new MutationObserver(scheduleApply).observe(document.body,{childList:true,subtree:true});
+ if(document.body)new MutationObserver(scheduleApply).observe(document.body,{childList:true,subtree:true});
  refresh(false);
 })();

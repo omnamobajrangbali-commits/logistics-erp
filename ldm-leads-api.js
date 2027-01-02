@@ -381,70 +381,144 @@ function classifyCandidate(candidate, existingPool, sourceMapByCode, { isUpdateM
   return { bucket: "new", level: 0, reason: "Ready to import", matched_lead_code: "", matched_lead_id: null };
 }
 
+function isDbUnavailableError(err) {
+  const code = String(err?.code || "").toUpperCase();
+  return [
+    "ECONNREFUSED", "ENOTFOUND", "ETIMEDOUT", "ECONNRESET", "EPIPE",
+    "57P01", "57P02", "57P03", "08000", "08001", "08003", "08004",
+    "08006", "53300", "53400", "57014"
+  ].includes(code) || /connection terminated|connection refused|too many clients|server closed the connection/i.test(String(err?.message || ""));
+}
+
+async function getTableColumns(qClient, bareTableName) {
+  const reg = await qClient.query(`SELECT to_regclass($1) IS NOT NULL AS tbl_exists`, [`public.${bareTableName}`]);
+  if (!reg.rows[0]?.tbl_exists) return null;
+  const colsRes = await qClient.query(
+    `SELECT column_name
+     FROM information_schema.columns
+     WHERE table_schema = 'public' AND table_name = $1`,
+    [bareTableName]
+  );
+  return new Set(colsRes.rows.map((r) => String(r.column_name || "").toLowerCase()));
+}
+
 async function ensureSchema(pool) {
   if (schemaReady) return;
   if (schemaPromise) return schemaPromise;
   schemaPromise = (async () => {
-    const alters = [
-      `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS source_code VARCHAR(40) DEFAULT ''`,
-      `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS source_record_ref VARCHAR(180) DEFAULT ''`,
-      `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS email_id VARCHAR(180) DEFAULT ''`,
-      `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS enquiry_type_code VARCHAR(40) DEFAULT 'ENQ-010'`,
-      `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS enquiry_type_name VARCHAR(160) DEFAULT 'Requirement Not Identified'`,
-      `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS collection_date DATE`,
-      `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS duplicate_fingerprint VARCHAR(128) DEFAULT ''`,
-      `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS record_status VARCHAR(32) NOT NULL DEFAULT 'Active'`,
-      `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS duplicate_reason TEXT DEFAULT ''`,
-      `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS matched_lead_code VARCHAR(40) DEFAULT ''`,
-      `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS remarks TEXT DEFAULT ''`
-    ];
-    for (const q of alters) await pool.query(q);
-    await pool.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS ux_leads_company_source_ref_active
-      ON public.leads (company_id, UPPER(TRIM(COALESCE(source_code,''))), LOWER(TRIM(source_record_ref)))
-      WHERE COALESCE(TRIM(source_record_ref), '') <> '' AND COALESCE(record_status, 'Active') = 'Active'
-    `);
-    await pool.query(`
-      CREATE INDEX IF NOT EXISTS ix_leads_dup_fp
-      ON public.leads (company_id, duplicate_fingerprint)
-      WHERE COALESCE(duplicate_fingerprint, '') <> ''
-    `);
+    const leadsReg = await pool.query(`SELECT to_regclass('public.leads') IS NOT NULL AS tbl_exists`).catch(() => ({ rows: [{ tbl_exists: false }] }));
+    if (leadsReg.rows[0]?.tbl_exists) {
+      const alters = [
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS source_code VARCHAR(40) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS source_record_ref VARCHAR(180) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS email_id VARCHAR(180) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS enquiry_type_code VARCHAR(40) DEFAULT 'ENQ-010'`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS enquiry_type_name VARCHAR(160) DEFAULT 'Requirement Not Identified'`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS collection_date DATE`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS duplicate_fingerprint VARCHAR(128) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS record_status VARCHAR(32) NOT NULL DEFAULT 'Active'`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS duplicate_reason TEXT DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS matched_lead_code VARCHAR(40) DEFAULT ''`,
+        `ALTER TABLE public.leads ADD COLUMN IF NOT EXISTS remarks TEXT DEFAULT ''`
+      ];
+      for (const q of alters) {
+        try {
+          await pool.query(q);
+        } catch (altErr) {
+          console.warn("[LDM-SCHEMA-ALTER]", altErr?.code || "", altErr?.message || altErr);
+        }
+      }
+      try {
+        await pool.query(`
+          CREATE UNIQUE INDEX IF NOT EXISTS ux_leads_company_source_ref_active
+          ON public.leads (company_id, UPPER(TRIM(COALESCE(source_code,''))), LOWER(TRIM(source_record_ref)))
+          WHERE COALESCE(TRIM(source_record_ref), '') <> '' AND COALESCE(record_status, 'Active') = 'Active'
+        `);
+      } catch (idxErr) {
+        console.warn("[LDM-SCHEMA-UX-REF]", idxErr?.code || "", idxErr?.message || idxErr);
+      }
+      try {
+        await pool.query(`
+          CREATE INDEX IF NOT EXISTS ix_leads_dup_fp
+          ON public.leads (company_id, duplicate_fingerprint)
+          WHERE COALESCE(duplicate_fingerprint, '') <> ''
+        `);
+      } catch (idxErr) {
+        console.warn("[LDM-SCHEMA-IX-FP]", idxErr?.code || "", idxErr?.message || idxErr);
+      }
+    } else {
+      console.warn("[LDM-SCHEMA] public.leads table does not exist yet; skipping LDM-01 alters.");
+    }
+
     try {
-      await registerResource(pool, {
-        moduleCode: "MST",
-        moduleName: "MASTER",
-        moduleOrder: 3,
-        resourceCode: "MST_LEAD_SOURCE",
-        resourceName: "Lead Source Master (LSM-01)",
-        resourceType: "FORM",
-        resourceOrder: 12,
-        actions: [
-          { code: "VIEW", name: "View", order: 1 },
-          { code: "ENTRY", name: "Create / Entry", order: 2 },
-          { code: "EDIT", name: "Edit", order: 3 },
-          { code: "DELETE", name: "Delete", order: 4 }
-        ]
-      });
-      await registerResource(pool, {
-        moduleCode: "CRM",
-        moduleName: "CRM",
-        moduleOrder: 2,
-        resourceCode: "CRM_LEAD",
-        resourceName: "Lead Management (LDM-01)",
-        resourceType: "FORM",
-        resourceOrder: 6,
-        actions: [
-          { code: "VIEW", name: "View", order: 1 },
-          { code: "ENTRY", name: "Create / Entry", order: 2 },
-          { code: "EDIT", name: "Edit", order: 3 },
-          { code: "DELETE", name: "Delete", order: 4 }
-        ]
-      });
+      const srcReg = await pool.query(`SELECT to_regclass('public.lead_sources') IS NOT NULL AS tbl_exists`);
+      if (srcReg.rows[0]?.tbl_exists) {
+        const srcAlters = [
+          `ALTER TABLE public.lead_sources ADD COLUMN IF NOT EXISTS source_description TEXT NOT NULL DEFAULT ''`,
+          `ALTER TABLE public.lead_sources ADD COLUMN IF NOT EXISTS modified_by VARCHAR(120)`,
+          `ALTER TABLE public.lead_sources ADD COLUMN IF NOT EXISTS modified_by_user_id BIGINT`,
+          `ALTER TABLE public.lead_sources ADD COLUMN IF NOT EXISTS modified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+        ];
+        for (const q of srcAlters) {
+          try { await pool.query(q); } catch (altErr) {
+            console.warn("[LDM-SCHEMA-SRC-ALTER]", altErr?.code || "", altErr?.message || altErr);
+          }
+        }
+      }
+    } catch (srcChkErr) {
+      console.warn("[LDM-SCHEMA-SRC]", srcChkErr?.code || "", srcChkErr?.message || srcChkErr);
+    }
+
+    try {
+      const rbacChk = await pool.query(`
+        SELECT
+          (to_regclass('public.erp_modules') IS NOT NULL
+           AND to_regclass('public.erp_resources') IS NOT NULL
+           AND to_regclass('public.erp_actions') IS NOT NULL
+           AND to_regclass('public.erp_resource_actions') IS NOT NULL) AS ready
+      `);
+      if (rbacChk.rows[0]?.ready) {
+        await registerResource(pool, {
+          moduleCode: "MST",
+          moduleName: "MASTER",
+          moduleOrder: 3,
+          resourceCode: "MST_LEAD_SOURCE",
+          resourceName: "Lead Source Master (LSM-01)",
+          resourceType: "FORM",
+          resourceOrder: 12,
+          actions: [
+            { code: "VIEW", name: "View", order: 1 },
+            { code: "ENTRY", name: "Create / Entry", order: 2 },
+            { code: "EDIT", name: "Edit", order: 3 },
+            { code: "DELETE", name: "Delete", order: 4 }
+          ]
+        });
+        await registerResource(pool, {
+          moduleCode: "CRM",
+          moduleName: "CRM",
+          moduleOrder: 2,
+          resourceCode: "CRM_LEAD",
+          resourceName: "Lead Management (LDM-01)",
+          resourceType: "FORM",
+          resourceOrder: 6,
+          actions: [
+            { code: "VIEW", name: "View", order: 1 },
+            { code: "ENTRY", name: "Create / Entry", order: 2 },
+            { code: "EDIT", name: "Edit", order: 3 },
+            { code: "DELETE", name: "Delete", order: 4 }
+          ]
+        });
+      }
     } catch (regErr) {
       console.warn("[LDM-RBAC-REG]", regErr?.code || "", regErr?.message || regErr);
     }
-    schemaReady = true;
-  })().finally(() => {
+
+    if (leadsReg.rows[0]?.tbl_exists) {
+      schemaReady = true;
+    }
+  })().catch((err) => {
+    console.warn("[LDM-SCHEMA-INIT]", err?.code || "", err?.message || err);
+  }).finally(() => {
     schemaPromise = null;
   });
   return schemaPromise;
@@ -914,8 +988,16 @@ async function handleRequest(ctx) {
         return sendJson(res, 201, { success: true, item });
       }
       try {
+        const srcCols = await getTableColumns(pool, "lead_sources");
+        if (!srcCols) {
+          return sendJson(res, 503, {
+            success: false,
+            message: "Lead Source Master table (public.lead_sources) is not initialized yet.",
+            error: "Lead Source Master table (public.lead_sources) is not initialized yet."
+          });
+        }
         const ex = await pool.query(
-          `SELECT source_id, source_code, source_name, source_description, status FROM public.lead_sources WHERE company_id=$1 AND LOWER(TRIM(source_name))=LOWER(TRIM($2)) LIMIT 1`,
+          `SELECT source_id, source_code, source_name, ${srcCols.has("source_description") ? "source_description" : "''::text AS source_description"}, status FROM public.lead_sources WHERE company_id=$1 AND LOWER(TRIM(source_name))=LOWER(TRIM($2)) LIMIT 1`,
           [cid, sourceName]
         );
         if (ex.rowCount) {
@@ -939,11 +1021,28 @@ async function handleRequest(ctx) {
           [cid]
         );
         const sourceCode = requestedCode || `SRC-${String(Number(seq.rows[0]?.n || 1)).padStart(3, "0")}`;
+        const cols = ["company_id", "source_code", "source_name", "status"];
+        const vals = [cid, sourceCode, sourceName, "Active"];
+        const optionalPairs = [
+          ["source_description", sourceDesc],
+          ["created_by", meName],
+          ["created_by_user_id", meId],
+          ["modified_by", meName],
+          ["modified_by_user_id", meId]
+        ];
+        for (const [col, val] of optionalPairs) {
+          if (srcCols.has(col)) {
+            cols.push(col);
+            vals.push(val);
+          }
+        }
+        const placeholders = vals.map((_, i) => `$${i + 1}`).join(",");
+        const retDesc = srcCols.has("source_description") ? "source_description" : "''::text AS source_description";
         const ins = await pool.query(
-          `INSERT INTO public.lead_sources (company_id, source_code, source_name, source_description, status, created_by, created_by_user_id, modified_by, modified_by_user_id)
-           VALUES ($1,$2,$3,$4,'Active',$5,$6,$5,$6)
-           RETURNING source_id, source_code, source_name, source_description, status`,
-          [cid, sourceCode, sourceName, sourceDesc, meName, meId]
+          `INSERT INTO public.lead_sources (${cols.join(", ")})
+           VALUES (${placeholders})
+           RETURNING source_id, source_code, source_name, ${retDesc}, status`,
+          vals
         );
         return sendJson(res, 201, { success: true, item: ins.rows[0] });
       } catch (srcErr) {
@@ -1488,25 +1587,57 @@ async function handleRequest(ctx) {
 
     const findLinkedLeadBlockers = async (qClient, idList) => {
       const checks = [
-        ["public.lead_field_visits", "Field Visit"],
-        ["public.lead_field_visit_routes", "Field Visit Route"],
-        ["public.enquiries", "Enquiry"]
+        ["public.lead_field_visits", "lead_field_visits", "Field Visit"],
+        ["public.lead_field_visit_routes", "lead_field_visit_routes", "Field Visit Route"],
+        ["public.enquiries", "enquiries", "Enquiry"]
       ];
       const blockers = new Map();
-      for (const [tableName, label] of checks) {
-        const reg = await qClient.query(`SELECT to_regclass($1) AS tbl`, [tableName]);
-        if (!reg.rows[0]?.tbl) continue;
-        for (let i = 0; i < idList.length; i += BULK_DELETE_CHUNK_SIZE) {
-          const chunk = idList.slice(i, i + BULK_DELETE_CHUNK_SIZE);
-          const rr = await qClient.query(
-            `SELECT DISTINCT lead_id FROM ${tableName} WHERE company_id = $1 AND lead_id = ANY($2::bigint[])`,
-            [cid, chunk]
-          );
-          for (const row of rr.rows) {
-            const lid = Number(row.lead_id);
-            if (!blockers.has(lid)) blockers.set(lid, new Set());
-            blockers.get(lid).add(label);
+      for (const [qualifiedName, bareName, label] of checks) {
+        let savepointOpen = false;
+        try {
+          await qClient.query("SAVEPOINT ldm_fk_chk");
+          savepointOpen = true;
+          const reg = await qClient.query(`SELECT to_regclass($1) IS NOT NULL AS tbl_exists`, [qualifiedName]);
+          if (!reg.rows[0]?.tbl_exists) {
+            await qClient.query("RELEASE SAVEPOINT ldm_fk_chk");
+            continue;
           }
+          const colRes = await qClient.query(
+            `SELECT column_name
+             FROM information_schema.columns
+             WHERE table_schema = 'public' AND table_name = $1 AND column_name IN ('lead_id', 'company_id')`,
+            [bareName]
+          );
+          const colSet = new Set(colRes.rows.map((r) => String(r.column_name || "").toLowerCase()));
+          if (!colSet.has("lead_id")) {
+            await qClient.query("RELEASE SAVEPOINT ldm_fk_chk");
+            continue;
+          }
+          const hasCompanyId = colSet.has("company_id");
+          for (let i = 0; i < idList.length; i += BULK_DELETE_CHUNK_SIZE) {
+            const chunk = idList.slice(i, i + BULK_DELETE_CHUNK_SIZE);
+            const rr = hasCompanyId
+              ? await qClient.query(
+                  `SELECT DISTINCT lead_id FROM ${qualifiedName} WHERE company_id = $1 AND lead_id = ANY($2::bigint[])`,
+                  [cid, chunk]
+                )
+              : await qClient.query(
+                  `SELECT DISTINCT lead_id FROM ${qualifiedName} WHERE lead_id = ANY($1::bigint[])`,
+                  [chunk]
+                );
+            for (const row of rr.rows) {
+              const lid = Number(row.lead_id);
+              if (!blockers.has(lid)) blockers.set(lid, new Set());
+              blockers.get(lid).add(label);
+            }
+          }
+          await qClient.query("RELEASE SAVEPOINT ldm_fk_chk");
+        } catch (fkErr) {
+          if (savepointOpen) {
+            try { await qClient.query("ROLLBACK TO SAVEPOINT ldm_fk_chk"); } catch {}
+            try { await qClient.query("RELEASE SAVEPOINT ldm_fk_chk"); } catch {}
+          }
+          console.warn("[LDM-FK-CHECK]", qualifiedName, fkErr?.code || "", fkErr?.message || fkErr);
         }
       }
       return blockers;
@@ -1588,7 +1719,7 @@ async function handleRequest(ctx) {
       }
       const out = await deleteLeadsInTx(ids);
       if (out.blocked) {
-        return sendJson(res, 409, { success: false, code: "FK_RESTRICT", blockedCount: out.blockedCount, blockedIds: out.blockedIds, message: out.message });
+        return sendJson(res, 409, { success: false, code: "FK_RESTRICT", blockedCount: out.blockedCount, blockedIds: out.blockedIds, message: out.message, error: out.message });
       }
       return sendJson(res, 200, { success: true, deleted: out.deleted, requested: out.requested, chunks: out.chunks, counts: out.counts });
     }
@@ -1615,7 +1746,7 @@ async function handleRequest(ctx) {
       }
       const out = await deleteLeadsInTx(tabIds);
       if (out.blocked) {
-        return sendJson(res, 409, { success: false, code: "FK_RESTRICT", blockedCount: out.blockedCount, blockedIds: out.blockedIds, message: out.message });
+        return sendJson(res, 409, { success: false, code: "FK_RESTRICT", blockedCount: out.blockedCount, blockedIds: out.blockedIds, message: out.message, error: out.message });
       }
       return sendJson(res, 200, { success: true, deleted: out.deleted, counts: out.counts });
     }
@@ -1702,7 +1833,7 @@ async function handleRequest(ctx) {
       }
       const out = await deleteLeadsInTx([leadId]);
       if (out.blocked) {
-        return sendJson(res, 409, { success: false, code: "FK_RESTRICT", blockedCount: out.blockedCount, blockedIds: out.blockedIds, message: out.message });
+        return sendJson(res, 409, { success: false, code: "FK_RESTRICT", blockedCount: out.blockedCount, blockedIds: out.blockedIds, message: out.message, error: out.message });
       }
       if (!out.deleted) return deny(res, 404, "LEAD NOT FOUND");
       return sendJson(res, 200, { success: true, deleted: out.deleted, counts: out.counts });
@@ -1711,7 +1842,18 @@ async function handleRequest(ctx) {
     return deny(res, 405, "METHOD NOT ALLOWED");
   } catch (err) {
     console.error("[LDM-LEADS-API]", err?.code || "", err?.message || err);
-    return sendJson(res, err?.statusCode || 500, { success: false, message: err?.message || "LDM-01 request failed." });
+    const pgCode = String(err?.code || "");
+    const status = err?.statusCode
+      || (isDbUnavailableError(err) ? 503
+        : (pgCode === "23505" || pgCode === "23503" ? 409
+          : (pgCode === "22P02" ? 400 : 500)));
+    const msg = err?.message || "LDM-01 request failed.";
+    return sendJson(res, status, {
+      success: false,
+      code: pgCode || undefined,
+      message: msg,
+      error: msg
+    });
   }
 }
 

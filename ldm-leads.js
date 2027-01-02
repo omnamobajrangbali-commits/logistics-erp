@@ -113,10 +113,15 @@
       let data = {};
       try { data = rawText ? JSON.parse(rawText) : {}; } catch {}
       if (!resp.ok || data.success === false) {
+        const rawErr = data.error || data.message || "";
         const fallbackMsg = rawText && rawText.length < 240 && !/^\s*</.test(rawText)
           ? rawText.trim()
           : `Request failed (HTTP ${resp.status})`;
-        const err = new Error(data.message || data.error || fallbackMsg);
+        const detail = rawErr || fallbackMsg;
+        const msg = resp.ok || new RegExp(`HTTP\\s+${resp.status}`, "i").test(detail)
+          ? detail
+          : `HTTP ${resp.status}: ${detail}`;
+        const err = new Error(msg);
         err.status = resp.status;
         err.data = data;
         throw err;
@@ -421,11 +426,14 @@
                   <div class="ldm4-ctrl"><input type="text" value="${esc(d.lead_code || "Auto Generated")}" readonly></div>
                 </div>
                 <div class="ldm4-row">
-                  <label class="ldm4-lbl" for="fSrcInput">Source ID *</label>
+                  <label class="ldm4-lbl" for="fSrcInput" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                    <span>Source ID *</span>
+                    <button type="button" class="ldm4-btn is-xs" id="fSrcOpenLsmBtn" title="Open full LSM-01 Lead Source Master screen" style="padding:1px 6px;font-size:10px;line-height:1.3;">LSM-01 ↗</button>
+                  </label>
                   <div class="ldm4-ctrl">
                     <div class="ldm4-combo">
                       <input id="fSrcInput" type="text" placeholder="Search SRC-001 or name..." value="${esc(d.source_code)}">
-                      <button type="button" class="ldm4-btn is-xs" id="fSrcAddBtn" title="Open LSM-01 Lead Source Master">+</button>
+                      <button type="button" class="ldm4-btn is-xs" id="fSrcAddBtn" title="Quick-Create Lead Source (LSM-01)">+</button>
                       <div class="ldm4-combo-list" id="fSrcList" hidden></div>
                     </div>
                   </div>
@@ -534,6 +542,15 @@
       });
       srcInput.addEventListener("blur", () => setTimeout(() => { srcList.hidden = true; }, 160));
       body.querySelector("#fSrcAddBtn")?.addEventListener("click", openAddSource);
+      body.querySelector("#fSrcOpenLsmBtn")?.addEventListener("click", (e) => {
+        e.preventDefault();
+        syncDraft();
+        if (!canOpenMaster("MST_LEAD_SOURCE")) {
+          setStatus("You do not have permission to open Lead Source Master (LSM-01).", "error");
+          return;
+        }
+        openFullLeadSourceMaster();
+      });
 
       function canOpenMaster(resourceCode) {
         const sec = window.erpSecurity;
@@ -596,18 +613,25 @@
       }
 
       function openFullLeadSourceMaster() {
-        if (typeof window.erpLeadSourceMaster === "function") {
+        const onLsmClose = () => {
+          window.erpWindowManager?.close?.("LSM-01");
+          refreshLinkedMasters("Lead Source list refreshed from LSM-01.");
+        };
+        if (typeof window.erpForms?.openLeadSourceMaster === "function") {
+          window.erpForms.openLeadSourceMaster({
+            forceSameTab: true,
+            inSplit: Boolean(opts.inSplit),
+            onClose: onLsmClose
+          });
+        } else if (typeof window.erpTcodeRouter?.open === "function") {
+          window.erpTcodeRouter.open("LSM-01", { forceSameTab: true, inSplit: Boolean(opts.inSplit) });
+        } else if (typeof window.erpLeadSourceMaster === "function" && typeof opts.api === "function") {
           window.erpLeadSourceMaster({
-            api: typeof opts.api === "function" ? opts.api : undefined,
+            api: opts.api,
             cid: getCid,
             status: (msg, isErr) => setStatus(msg, isErr ? "error" : "info"),
-            onClose: () => {
-              window.erpWindowManager?.close?.("LSM-01");
-              refreshLinkedMasters("Lead Source list refreshed from LSM-01.");
-            }
+            onClose: onLsmClose
           });
-        } else if (window.erpTcodeRouter?.open) {
-          window.erpTcodeRouter.open("LSM-01", { forceSameTab: true });
         } else {
           setStatus("Lead Source Master (LSM-01) is unavailable.", "error");
         }

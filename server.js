@@ -345,8 +345,8 @@ async function resolveAuthorizedCompanyId(req, user, session, explicitCid = 0) {
 }
 function deny(res, status, message, extra) {
     const payload = (extra && typeof extra === "object" && !Array.isArray(extra))
-        ? { ...extra, success: false, message }
-        : { success: false, message };
+        ? { ...extra, success: false, message, error: message }
+        : { success: false, message, error: message };
     return sendJson(res, status, payload);
 }
 setInterval(()=>{ const now=Date.now(); for(const [k,v] of sessions) if(v.expires<=now) sessions.delete(k); for(const [k,v] of attempts) if(v.until<=now) attempts.delete(k); },60000).unref();
