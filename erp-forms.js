@@ -154,6 +154,7 @@ const erpWindowManager=(()=>{
   {code:"VHC-REG",label:"Vehicle Register",mod:"MST",tone:"teal"},
   {code:"CST-01",label:"Customer Master",mod:"MST",tone:"teal"},
   {code:"LSM-01",label:"Lead Source Master",mod:"MST",tone:"amber"},
+  {code:"ETP-01",label:"Enquiry Type Master",mod:"MST",tone:"teal"},
   {code:"EMP-01",label:"Employee Master",mod:"MST",tone:"violet"},
   {code:"BRN-01",label:"Branch Master",mod:"MST",tone:"teal"},
   {code:"RPT-01",label:"Summary Reports",mod:"RPT",tone:"rose"},
@@ -1575,7 +1576,8 @@ function renderCentralizedMasterWorkspace(host){
     ["Consignee Master","PRT-01","Mapped to reusable Party Master (Consignee role)"],
     ["Broker Master","BRK-01"],
     ["Business Agent Master","AGT-01"],
-    ["Lead Source Master","LSM-01","Existing CRM approved lead source list"]
+    ["Lead Source Master","LSM-01","Existing CRM approved lead source list"],
+    ["Enquiry Type Master","ETP-01","Active enquiry types linked to CRM LDM-01 Lead Entry & Excel Import"]
    ]
   },
   {
@@ -1900,7 +1902,7 @@ function renderCentralizedMasterWorkspace(host){
  const CONFIG_MASTER_CODES=new Set([
   "ADM-01","FY-01","HOL-01","SHF-01","APW-01","NUM-01",
   "TCM-01","GST-001","TAX-01","VTY-01","CRL-01","BHD-01","PTR-01","PMD-01","CUR-01",
-  "VPT-01","CCR-01","LSM-01",
+  "VPT-01","CCR-01","LSM-01","ETP-01",
   "CPA-01","DEA-01","ISA-01",
   "FLR-01","FCS-01","FLT-01","FPM-01","FLI-01",
   "PVM-01","SVI-01","MEM-01",
@@ -3145,35 +3147,270 @@ function renderCentralizedMasterWorkspace(host){
 }
 
 function renderNewCrmWorkspace(host){
- const ic=k=>window.erpIcons?.[k]||"";
+ const escHtml=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const compName=document.documentElement.dataset.activeCompanyName||"RAJA LOGISTICS ERP";
+ const branchName=document.documentElement.dataset.activeBranchName||"HEAD OFFICE";
+ const branchCode=document.documentElement.dataset.activeBranchCode||"";
+
+ const crmGroups=[
+  {
+   id:"CRM_DASH",num:"01",title:"CRM Dashboard",
+   subtitle:"KPI overview, funnel summary & executive analytics (reserved for upcoming phase).",
+   reserved:true,
+   items:[
+    {key:"crm-dash-home",code:"CRM-DB",name:"CRM Dashboard Overview",note:"Reserved · Future CRM Phase",active:false}
+   ]
+  },
+  {
+   id:"CRM_LEAD",num:"02",title:"Lead Management",
+   subtitle:"12-field Lead Entry, Excel Upload, Lead Register, Duplicate Leads & Red Flag Leads (LDM-01).",
+   reserved:false,
+   items:[
+    {key:"ldm-entry",code:"LDM-01",name:"Lead Entry",tab:"entry",note:"12-field form linked to LSM-01 & ETP-01",active:true},
+    {key:"ldm-upload",code:"LDM-01",name:"Excel Upload",tab:"upload",note:"Live VLOOKUP template & auto-classification",active:true},
+    {key:"ldm-register",code:"LDM-01",name:"Lead Register",tab:"register",note:"Active clean leads with multi-delete & export",active:true},
+    {key:"ldm-duplicates",code:"LDM-01",name:"Duplicate Leads",tab:"duplicates",note:"Auto-separated duplicate leads tab",active:true},
+    {key:"ldm-rejected",code:"LDM-01",name:"Red Flag Leads",tab:"rejected",note:"Missing contact, invalid master & blocked rows",active:true}
+   ]
+  },
+  {
+   id:"CRM_ACTIVITY",num:"03",title:"Activity & Follow-up",
+   subtitle:"Call logs, follow-up scheduler & field visit plans (reserved for upcoming phase).",
+   reserved:true,
+   items:[
+    {key:"crm-act-slot",code:"CRM-ACT",name:"Activity & Follow-up",note:"Reserved · Future CRM Phase",active:false}
+   ]
+  },
+  {
+   id:"CRM_ENQ",num:"04",title:"Enquiry & Opportunity",
+   subtitle:"Qualified opportunity pipeline & requirement capture (reserved for upcoming phase).",
+   reserved:true,
+   items:[
+    {key:"crm-enq-slot",code:"CRM-ENQ",name:"Enquiry & Opportunity",note:"Reserved · Future CRM Phase",active:false}
+   ]
+  },
+  {
+   id:"CRM_QUOTE",num:"05",title:"Quotation & Negotiation",
+   subtitle:"Customer proposals, rate quotes & approval cycles (reserved for upcoming phase).",
+   reserved:true,
+   items:[
+    {key:"crm-qtn-slot",code:"CRM-QTN",name:"Quotation & Negotiation",note:"Reserved · Future CRM Phase",active:false}
+   ]
+  },
+  {
+   id:"CRM_ONBOARD",num:"06",title:"Customer Onboarding",
+   subtitle:"KYC verification & conversion into Party Master (reserved for upcoming phase).",
+   reserved:true,
+   items:[
+    {key:"crm-onb-slot",code:"CRM-ONB",name:"Customer Onboarding",note:"Reserved · Future CRM Phase",active:false}
+   ]
+  },
+  {
+   id:"CRM_REPORTS",num:"07",title:"CRM Reports",
+   subtitle:"Source effectiveness, lead aging & conversion reports (reserved for upcoming phase).",
+   reserved:true,
+   items:[
+    {key:"crm-rpt-slot",code:"CRM-RPT",name:"CRM Reports",note:"Reserved · Future CRM Phase",active:false}
+   ]
+  }
+ ];
+
+ const allCrmItems=crmGroups.flatMap(g=>g.items.map(it=>({...it,groupId:g.id,groupNum:g.num,groupTitle:g.title})));
+ const totalActive=allCrmItems.filter(x=>x.active).length;
+ let selectedGroupId="CRM_LEAD";
+ let searchQuery="";
+
  host.innerHTML=`
- <section class="ef-window ef-ops-hub ef-crm-clean" id="efCrmNewHub" data-form-code="CRM-HUB">
-  <header class="ef-title">
-   <span>CRM · LEAD MANAGEMENT WORKSPACE</span>
-   <span class="erp-form-id-badge">CRM</span>
-   <div class="ef-header-actions"><button type="button" class="ef-tcode-jump-btn erp-icon-btn is-dark" id="efCrmNewTcode" aria-label="T-Code Quick Jump">${ic("tcode")}</button></div>
-  </header>
-  <div class="ef-crm-body">
-   <div class="ef-ops-notice">
-    <div><strong>CRM WORKSPACE · LEAD MANAGEMENT</strong><p>12-field Lead Entry, live VLOOKUP Excel Upload, Lead Register, Duplicate Leads &amp; Rejected (Red Flag) tabs.</p></div>
-   </div>
-   <div>
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
-     <strong style="font-size:12px;letter-spacing:0.06em;color:#0f172a;text-transform:uppercase;">01 · Lead Management (LDM-01)</strong>
-     <span class="ef-section-pill">LDM-01 · CRM</span>
+  <section class="ef-window mst2-shell" id="efCrmNewHub" data-form-code="CRM-HUB" aria-label="CRM Workspace Directory">
+   <header class="mst2-topbar">
+    <div class="mst2-brand">
+     <span class="mst2-brand-main">RAJA LOGISTICS ERP</span>
+     <span class="mst2-brand-sep" aria-hidden="true">|</span>
+     <span class="mst2-brand-sub">CRM WORKSPACE</span>
     </div>
-    <div class="ef-ops-grid">
-     <article class="ef-ops-card is-blue">
-      <span>LDM-01 · LEADS</span><h3>Lead Management</h3>
-      <p>Lead Entry Form (linked to LSM-01 &amp; ETP-01 Group 03), Excel Upload with VLOOKUP template, and 3-level duplicate separation.</p>
-      <button type="button" class="erp-btn erp-btn-primary ef-btn-xs" id="efCrmOpenLeads">OPEN LEAD MANAGEMENT →</button>
-     </article>
+    <div class="mst2-search-wrap">
+     <input type="text" id="efCrmSearch" name="crm_folder_search" aria-label="Jump to any CRM form" class="mst2-search" autocomplete="off" placeholder="Jump to any CRM form (Ctrl+K), e.g. Lead Entry, Excel Upload, Red Flag...">
     </div>
+    <button type="button" id="efCrmOpenLsmBtn" class="mst2-seg-btn" style="border:1px solid #486680;border-radius:2px;background:#0f2232;color:#bae6fd;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;" title="Open Lead Source Master (LSM-01)">LSM-01 Sources</button>
+    <button type="button" id="efCrmOpenEtpBtn" class="mst2-seg-btn" style="border:1px solid #486680;border-radius:2px;background:#0f2232;color:#bae6fd;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;" title="Open Enquiry Type Master (ETP-01)">ETP-01 Enquiry Types</button>
+    <button type="button" id="efCrmNewTcode" class="mst2-seg-btn" style="border:1px solid #38bdf8;border-radius:2px;background:#0284c7;color:#ffffff;padding:0 10px;height:28px;margin-left:6px;white-space:nowrap;cursor:pointer;font-weight:700;" title="Open T-Code Quick Jump (Ctrl+K)">T-Code</button>
+   </header>
+
+   <div class="mst2-body">
+    <aside class="mst2-sidebar" aria-label="CRM workspace groups">
+     <div class="mst2-side-head">
+      <span>CRM GROUPS (${crmGroups.length})</span>
+      <span>ACT / TOT</span>
+     </div>
+     <div class="mst2-side-list" id="efCrmSideList" role="listbox" aria-label="7 CRM workspace groups"></div>
+    </aside>
+
+    <main class="mst2-main" id="efCrmMainPane" aria-live="polite">
+     <div class="mst2-group-header" id="efCrmGroupHeader"></div>
+     <div class="mst2-notice" id="efCrmInfoBar" hidden role="status">
+      <span id="efCrmInfoText"></span>
+      <button type="button" class="mst2-notice-x" id="efCrmInfoX" aria-label="Dismiss notice">&times;</button>
+     </div>
+     <div id="efCrmContent"></div>
+    </main>
    </div>
-  </div>
- </section>`;
- const t=$("efCrmNewTcode");if(t)t.onclick=()=>window.erpTcodeRouter?.openPalette();
- const l=$("efCrmOpenLeads");if(l)l.onclick=()=>leadMaster({forceReload:true,forceSameTab:true});
+
+   <footer class="mst2-footer" aria-label="Keyboard shortcuts">
+    <button type="button" class="mst2-sc-btn" data-crm-sc="search"><kbd>Ctrl+K</kbd> Quick Jump</button>
+    <span class="mst2-sc-sep" aria-hidden="true">|</span>
+    <button type="button" class="mst2-sc-btn" data-crm-sc="next-group"><kbd>Up/Down</kbd> Group</button>
+    <span class="mst2-sc-sep" aria-hidden="true">|</span>
+    <button type="button" class="mst2-sc-btn" data-crm-sc="open-first"><kbd>Enter</kbd> Open Form</button>
+    <span class="mst2-footer-ctx">${escHtml(compName)} · ${escHtml(branchName)}${branchCode?" ("+escHtml(branchCode)+")":""}</span>
+   </footer>
+  </section>`;
+
+ const sideList=host.querySelector("#efCrmSideList");
+ const groupHeader=host.querySelector("#efCrmGroupHeader");
+ const content=host.querySelector("#efCrmContent");
+ const searchEl=host.querySelector("#efCrmSearch");
+ const infoBar=host.querySelector("#efCrmInfoBar");
+ const infoText=host.querySelector("#efCrmInfoText");
+ host.querySelector("#efCrmInfoX").onclick=()=>{infoBar.hidden=true;};
+ host.querySelector("#efCrmNewTcode").onclick=()=>window.erpTcodeRouter?.openPalette();
+ host.querySelector("#efCrmOpenLsmBtn").onclick=()=>window.erpTcodeRouter?.open("LSM-01",{forceSameTab:true});
+ host.querySelector("#efCrmOpenEtpBtn").onclick=()=>window.erpTcodeRouter?.open("ETP-01",{forceSameTab:true});
+
+ function showNotice(msg){infoText.textContent=msg;infoBar.hidden=false;}
+
+ function openCrmItem(item){
+  if(!item)return;
+  if(item.active&&item.tab){
+   infoBar.hidden=true;
+   window.erpTrackFormVisit?.(item.code,`${item.name} (${item.code})`);
+   leadMaster({initialTab:item.tab,forceSameTab:true});
+   return;
+  }
+  showNotice(`[${item.code}] ${item.name} (${item.groupNum} · ${item.groupTitle}) — Reserved for a future CRM phase. No form is created yet.`);
+ }
+
+ function renderSidebar(){
+  const q=searchQuery.trim().toLowerCase();
+  sideList.innerHTML=crmGroups.map(grp=>{
+   const grpAct=grp.items.filter(x=>x.active).length;
+   const isSelected=!q&&grp.id===selectedGroupId;
+   const isFull=grp.items.length>0&&grpAct===grp.items.length;
+   const hasMatches=q?grp.items.some(it=>(`${grp.num} ${grp.title} ${it.name} ${it.code} ${it.note}`).toLowerCase().includes(q)):true;
+   return `
+    <button type="button" role="option" aria-selected="${isSelected?"true":"false"}" class="mst2-side-item ${isSelected?"is-selected":""} ${q&&!hasMatches?"is-muted":""}" data-crm-grp="${grp.id}">
+     <span class="mst2-side-num">${grp.num}</span>
+     <span class="mst2-side-name">${escHtml(grp.title)}</span>
+     <span class="mst2-side-count ${grpAct>0?"has-act":""} ${isFull?"is-full":""}">${grpAct}/${grp.items.length}</span>
+    </button>`;
+  }).join("");
+  sideList.querySelectorAll("[data-crm-grp]").forEach(btn=>{
+   btn.addEventListener("click",()=>{
+    selectedGroupId=btn.dataset.crmGrp;
+    if(searchQuery){searchQuery="";searchEl.value="";}
+    infoBar.hidden=true;
+    renderAll();
+   });
+  });
+ }
+
+ function renderMain(){
+  const q=searchQuery.trim();
+  const visible=q
+   ? allCrmItems.filter(it=>(`${it.groupNum} ${it.groupTitle} ${it.name} ${it.code} ${it.note}`).toLowerCase().includes(q.toLowerCase()))
+   : allCrmItems.filter(it=>it.groupId===selectedGroupId);
+  const activeList=visible.filter(x=>x.active);
+  const reservedList=visible.filter(x=>!x.active);
+
+  if(q){
+   groupHeader.innerHTML=`
+    <div class="mst2-gh-left">
+     <span class="mst2-gh-num">SEARCH</span>
+     <div><h2>Results for &ldquo;${escHtml(q)}&rdquo;</h2><p>Instant spotlight filter across all ${crmGroups.length} CRM groups.</p></div>
+    </div>
+    <div class="mst2-gh-right"><strong>${activeList.length} Active / ${visible.length} Matched</strong><span>${escHtml(branchName)}</span></div>`;
+  }else{
+   const grp=crmGroups.find(g=>g.id===selectedGroupId)||crmGroups[0];
+   const grpAct=grp.items.filter(x=>x.active).length;
+   groupHeader.innerHTML=`
+    <div class="mst2-gh-left">
+     <span class="mst2-gh-num">${grp.num}</span>
+     <div><h2>${escHtml(grp.title)}</h2><p>${escHtml(grp.subtitle)}</p></div>
+    </div>
+    <div class="mst2-gh-right"><strong>${grpAct} Active / ${grp.items.length} Total</strong><span>${escHtml(branchName)}</span></div>`;
+  }
+
+  let bodyHtml="";
+  if(activeList.length){
+   bodyHtml+=`
+    <section class="mst2-section" aria-label="Active CRM forms">
+     <div class="mst2-cat-head cat-core"><span>Active Forms</span><span class="mst2-cat-count">(${activeList.length})</span><span class="mst2-cat-hint">Click any card to open inside LDM-01</span></div>
+     <div class="mst2-grid">
+      ${activeList.map((it,i)=>`
+       <button type="button" class="mst2-row is-active t-0 ${i===0?"is-enter-target":""}" data-crm-key="${it.key}" title="${escHtml(it.name+" — "+it.note)}">
+        <span class="mst2-row-main">
+         <span class="mst2-row-name"><span class="mst2-row-code">${escHtml(it.code)}</span>${escHtml(it.name)}${q?`<span class="mst2-row-grp"> · ${it.groupNum}</span>`:""}</span>
+         <small class="mst2-row-meta">${escHtml(it.note)}</small>
+        </span>
+        <span class="mst2-row-action">Open [Enter]</span>
+       </button>`).join("")}
+     </div>
+    </section>`;
+  }
+  if(reservedList.length){
+   bodyHtml+=`
+    <section class="mst2-section" aria-label="Reserved CRM groups">
+     <div class="mst2-divider"><span>RESERVED FOR FUTURE PHASE (${reservedList.length})</span></div>
+     <div class="mst2-grid">
+      ${reservedList.map(it=>`
+       <button type="button" class="mst2-row is-reserved" data-crm-key="${it.key}" title="${escHtml(it.name+" — Reserved")}">
+        <span class="mst2-row-name">${escHtml(it.name)}${q?`<span class="mst2-row-grp"> · ${it.groupNum}</span>`:""}</span>
+        <span class="mst2-row-res-code">RESERVED</span>
+       </button>`).join("")}
+     </div>
+    </section>`;
+  }
+  if(!activeList.length&&!reservedList.length){
+   bodyHtml=`<div class="mst2-empty">No CRM forms match &ldquo;${escHtml(q)}&rdquo;.</div>`;
+  }
+  content.innerHTML=bodyHtml;
+  content.querySelectorAll("[data-crm-key]").forEach(btn=>{
+   btn.addEventListener("click",()=>openCrmItem(allCrmItems.find(x=>x.key===btn.dataset.crmKey)));
+  });
+ }
+
+ function renderAll(){renderSidebar();renderMain();}
+
+ searchEl.addEventListener("input",()=>{searchQuery=searchEl.value;renderAll();});
+ host.querySelectorAll("[data-crm-sc]").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+   const sc=btn.dataset.crmSc;
+   if(sc==="search")searchEl.focus();
+   else if(sc==="next-group"){
+    const idx=crmGroups.findIndex(g=>g.id===selectedGroupId);
+    selectedGroupId=crmGroups[(idx+1)%crmGroups.length].id;
+    searchQuery="";searchEl.value="";renderAll();
+   }else if(sc==="open-first"){
+    const first=content.querySelector(".mst2-row.is-active");
+    if(first)first.click();
+   }
+  });
+ });
+ const hub=host.querySelector("#efCrmNewHub");
+ hub.addEventListener("keydown",e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();searchEl.focus();return;}
+  if(document.activeElement?.tagName==="INPUT"&&e.key!=="Escape"&&e.key!=="Enter")return;
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+   e.preventDefault();
+   const idx=crmGroups.findIndex(g=>g.id===selectedGroupId);
+   const next=e.key==="ArrowDown"?(idx+1)%crmGroups.length:(idx-1+crmGroups.length)%crmGroups.length;
+   selectedGroupId=crmGroups[next].id;searchQuery="";searchEl.value="";renderAll();
+  }else if(e.key==="Enter"&&document.activeElement===searchEl){
+   const first=content.querySelector(".mst2-row.is-active");
+   if(first){e.preventDefault();first.click();}
+  }
+ });
+
+ renderAll();
 }
 
 function home(code,opts={}){
@@ -3785,6 +4022,9 @@ function leadMaster(opts={}){
  }
  if(!opts.forceReload&&erpWindowManager.has("LDM-01")){
   erpWindowManager.focus("LDM-01");
+  if(opts.initialTab&&typeof window.erpLdmLeads?.switchTab==="function"){
+   window.erpLdmLeads.switchTab(opts.initialTab);
+  }
   return;
  }
  if(typeof window.erpLeadModule==="function") return window.erpLeadModule({api,cid,home,...opts});

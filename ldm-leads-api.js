@@ -255,12 +255,17 @@ function classifyCandidate(candidate, existingPool, sourceMapByCode, { isUpdateM
     return { bucket: "rejected", level: 0, reason: "RED FLAG: Both Mobile Number and Email ID are missing", matched_lead_code: "", matched_lead_id: null };
   }
 
-  // Source ID check
+  // Source ID check (must exist & be Active in LSM-01)
   if (!srcCode) {
-    return { bucket: "rejected", level: 0, reason: "RED FLAG: Source ID is mandatory (select from LSM-01)", matched_lead_code: "", matched_lead_id: null };
+    return { bucket: "rejected", level: 0, reason: "RED FLAG: Source ID is mandatory (select active source from LSM-01)", matched_lead_code: "", matched_lead_id: null };
   }
   if (!sourceMapByCode.has(srcCode)) {
-    return { bucket: "rejected", level: 0, reason: `RED FLAG: Invalid Source ID "${srcCode}" (not in LSM-01)`, matched_lead_code: "", matched_lead_id: null };
+    return { bucket: "rejected", level: 0, reason: `RED FLAG: Invalid / Inactive Source ID "${srcCode}" (must be Active in LSM-01)`, matched_lead_code: "", matched_lead_id: null };
+  }
+
+  // Enquiry Type check (if supplied, must exist & be Active in ETP-01)
+  if (candidate.enquiry_type_invalid) {
+    return { bucket: "rejected", level: 0, reason: `RED FLAG: Invalid / Inactive Type of Enquiry "${candidate.enquiry_type_invalid}" (must be Active in ETP-01)`, matched_lead_code: "", matched_lead_id: null };
   }
 
   // Format checks
@@ -409,6 +414,27 @@ async function ensureSchema(pool) {
   return schemaPromise;
 }
 
+const seededEnqCompanies = new Set();
+async function seedEnquiryTypesIfEmpty(pool, cid, meId = null) {
+  const key = String(cid);
+  if (seededEnqCompanies.has(key)) return;
+  seededEnqCompanies.add(key);
+  try {
+    const chk = await pool.query(`SELECT COUNT(*)::int AS n FROM public.erp_std_master_records WHERE company_id=$1 AND master_slug='enquiry_type'`, [cid]);
+    if (Number(chk.rows[0]?.n || 0) > 0) return;
+    for (const e of DEFAULT_ENQUIRY_TYPES) {
+      await pool.query(
+        `INSERT INTO public.erp_std_master_records (company_id, master_slug, record_code, record_name, data, status, created_by, updated_by)
+         VALUES ($1,'enquiry_type',$2,$3,$4::jsonb,'ACTIVE',$5,$5)
+         ON CONFLICT (company_id, master_slug, record_code) DO NOTHING`,
+        [cid, e.code, e.name, JSON.stringify({ enquiry_type_code: e.code, enquiry_type_name: e.name, description: "Default CRM enquiry type (ETP-01)" }), meId]
+      );
+    }
+  } catch (err) {
+    console.warn("[LDM-ETP01-SEED]", err?.message || err);
+  }
+}
+
 async function seedDefaultMastersIfEmpty(pool, cid, meName, meId) {
   // Non-destructive: ON CONFLICT DO NOTHING so existing user masters are NEVER overwritten!
   for (const s of DEFAULT_SOURCES) {
@@ -421,24 +447,15 @@ async function seedDefaultMastersIfEmpty(pool, cid, meName, meId) {
       );
     } catch {}
   }
-  for (const e of DEFAULT_ENQUIRY_TYPES) {
-    try {
-      await pool.query(
-        `INSERT INTO public.erp_std_master_records (company_id, master_slug, record_code, record_name, data, status, created_by, updated_by)
-         VALUES ($1,'enquiry_type',$2,$3,$4::jsonb,'ACTIVE',$5,$5)
-         ON CONFLICT (company_id, master_slug, record_code) DO NOTHING`,
-        [cid, e.code, e.name, JSON.stringify({ enquiry_type_code: e.code, enquiry_type_name: e.name }), meId]
-      );
-    } catch {}
-  }
+  await seedEnquiryTypesIfEmpty(pool, cid, meId);
 }
 
 async function fetchMasters(pool, cid, dbActive, meName, meId) {
   if (!dbActive) {
     const st = getMemStore(cid);
     return {
-      sources: st.sources.filter((s) => String(s.status || "Active").toUpperCase() !== "INACTIVE"),
-      enquiryTypes: st.enquiryTypes.filter((e) => String(e.status || "ACTIVE").toUpperCase() !== "INACTIVE")
+      sources: st.sources.filter((s) => String(s.status || "Active").toUpperCase() === "ACTIVE"),
+      enquiryTypes: st.enquiryTypes.filter((e) => String(e.status || "ACTIVE").toUpperCase() === "ACTIVE")
     };
   }
   const srcCheck = await pool.query(`SELECT COUNT(*)::int AS n FROM public.lead_sources WHERE company_id=$1`, [cid]);
@@ -449,17 +466,17 @@ async function fetchMasters(pool, cid, dbActive, meName, meId) {
   const sr = await pool.query(
     `SELECT source_id, source_code, source_name, source_description, status
      FROM public.lead_sources
-     WHERE company_id=$1 AND COALESCE(UPPER(status),'ACTIVE') <> 'INACTIVE'
+     WHERE company_id=$1 AND COALESCE(UPPER(status),'ACTIVE') = 'ACTIVE'
      ORDER BY source_code ASC, source_name ASC`,
     [cid]
   );
   const er = await pool.query(
     `SELECT record_id, record_code AS code, record_name AS name, status
      FROM public.erp_std_master_records
-     WHERE company_id=$1 AND master_slug='enquiry_type' AND status <> 'INACTIVE'
+     WHERE company_id=$1 AND master_slug='enquiry_type' AND UPPER(status) = 'ACTIVE'
      ORDER BY record_code ASC, record_name ASC`,
     [cid]
-  ).catch(() => ({ rows: DEFAULT_ENQUIRY_TYPES.map((e, i) => ({ record_id: i + 1, ...e, status: "ACTIVE" })) }));
+  ).catch(() => ({ rows: [] }));
 
   return { sources: sr.rows || [], enquiryTypes: er.rows || [] };
 }
@@ -745,7 +762,7 @@ function mapExcelRow(ws, row, colMap, sourceMapByCode, enquiryMapByName, enquiry
     item.source_name = sourceMapByCode.get(item.source_code).source_name;
   }
 
-  // Normalize Enquiry Type (accept code OR name; default ENQ-010)
+  // Normalize Enquiry Type strictly against Active ETP-01 records (accept code OR name)
   const er = cleanStr(item._enqRaw || "", 160);
   if (er) {
     const byCode = enquiryMapByCode.get(er.toUpperCase());
@@ -757,8 +774,9 @@ function mapExcelRow(ws, row, colMap, sourceMapByCode, enquiryMapByName, enquiry
       item.enquiry_type_code = byName.code;
       item.enquiry_type_name = byName.name;
     } else {
+      item.enquiry_type_code = "";
       item.enquiry_type_name = er;
-      item.enquiry_type_code = "CUSTOM";
+      item.enquiry_type_invalid = er;
     }
   }
   delete item._enqRaw;
@@ -952,8 +970,15 @@ async function handleRequest(ctx) {
       const sourceMapByCode = new Map(sources.map((s) => [String(s.source_code).toUpperCase(), s]));
       const srcCode = cleanStr(b.source_code, 40).toUpperCase();
       const srcObj = sourceMapByCode.get(srcCode) || null;
-      const enqObj = enquiryTypes.find((e) => e.code === b.enquiry_type_code || e.name.toLowerCase() === String(b.enquiry_type_name || "").toLowerCase())
-        || { code: "ENQ-010", name: "Requirement Not Identified" };
+      const enqCodeRaw = cleanStr(b.enquiry_type_code, 40).toUpperCase();
+      const enqNameRaw = cleanStr(b.enquiry_type_name, 160);
+      const enqMatched = enquiryTypes.find((e) =>
+        (enqCodeRaw && String(e.code).toUpperCase() === enqCodeRaw) ||
+        (enqNameRaw && String(e.name).toLowerCase() === enqNameRaw.toLowerCase())
+      ) || null;
+      const enqInvalid = (enqCodeRaw || enqNameRaw) && !enqMatched ? (enqNameRaw || enqCodeRaw) : "";
+      const enqObj = enqMatched
+        || (!enqInvalid ? (enquiryTypes.find((e) => String(e.code).toUpperCase() === "ENQ-010") || enquiryTypes[0] || { code: "", name: "" }) : { code: "", name: enqNameRaw });
 
       const candidate = {
         source_code: srcCode,
@@ -965,6 +990,7 @@ async function handleRequest(ctx) {
         address: cleanText(b.address, 1500),
         enquiry_type_code: enqObj.code,
         enquiry_type_name: enqObj.name,
+        enquiry_type_invalid: enqInvalid,
         collection_date: parseDateIso(b.collection_date),
         remarks: cleanText(b.remarks, 1500)
       };
@@ -1400,12 +1426,19 @@ async function handleRequest(ctx) {
       const { sources, enquiryTypes } = await fetchMasters(pool, cid, dbActive, meName, meId);
       const srcCode = cleanStr(b.source_code, 40).toUpperCase();
       const srcObj = sources.find((s) => s.source_code.toUpperCase() === srcCode) || null;
-      const enqObj = enquiryTypes.find((e) => e.code === b.enquiry_type_code || e.name.toLowerCase() === String(b.enquiry_type_name || "").toLowerCase())
-        || { code: "ENQ-010", name: "Requirement Not Identified" };
+      const enqCodeRaw = cleanStr(b.enquiry_type_code, 40).toUpperCase();
+      const enqNameRaw = cleanStr(b.enquiry_type_name, 160);
+      const enqMatched = enquiryTypes.find((e) =>
+        (enqCodeRaw && String(e.code).toUpperCase() === enqCodeRaw) ||
+        (enqNameRaw && String(e.name).toLowerCase() === enqNameRaw.toLowerCase())
+      ) || null;
+      if (!srcObj) return deny(res, 400, "Select a valid Active Source ID from LSM-01 Lead Source Master.");
+      if ((enqCodeRaw || enqNameRaw) && !enqMatched) return deny(res, 400, "Select a valid Active Enquiry Type from ETP-01 Enquiry Type Master.");
+      const enqObj = enqMatched || enquiryTypes.find((e) => String(e.code).toUpperCase() === "ENQ-010") || enquiryTypes[0] || { code: "", name: "" };
       const fields = {
-        source_id: srcObj?.source_id || null,
-        source_code: srcCode,
-        lead_source: srcObj?.source_name || "",
+        source_id: srcObj.source_id,
+        source_code: srcObj.source_code,
+        lead_source: srcObj.source_name,
         source_record_ref: cleanStr(b.source_record_ref, 180),
         company_name: cleanStr(b.business_name, 240),
         contact_person_name: cleanStr(b.contact_person, 180),
@@ -1480,5 +1513,6 @@ module.exports = {
   classifyCandidate,
   buildLeadTemplateWorkbook,
   DEFAULT_SOURCES,
-  DEFAULT_ENQUIRY_TYPES
+  DEFAULT_ENQUIRY_TYPES,
+  seedEnquiryTypesIfEmpty
 };

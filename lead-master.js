@@ -409,6 +409,7 @@
                             const out = await api(`/api/lead-sources/${s.source_id}/status`, { status: nextStatus });
                             if (out?.success) {
                                 setMsg(`Source ${s.source_code} (${s.source_name}) marked ${nextStatus}.`, "info");
+                                window.dispatchEvent(new CustomEvent("erp:master-updated", { detail: { target: "lead_source", record: out.source || s } }));
                                 await loadSources();
                             }
                         } catch (err) {
@@ -464,6 +465,7 @@
                     const verb = editingSourceId ? "Updated" : "Created";
                     clearForm();
                     setMsg(`${verb} Lead Source ${res.source.source_code} (${res.source.source_name}).`, "info");
+                    window.dispatchEvent(new CustomEvent("erp:master-updated", { detail: { target: "lead_source", record: res.source } }));
                     await loadSources();
                 } catch (err) {
                     setMsg(err.message || "Unable to save lead source.", "error");

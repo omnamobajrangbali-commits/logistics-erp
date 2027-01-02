@@ -448,12 +448,12 @@
       ]
     },
     {
-      slug: "enquiry_type", code: "ETP-01", group: "03", title: "Enquiry Type / Service Catalogue Master",
+      slug: "enquiry_type", code: "ETP-01", group: "03", title: "Enquiry Type Master",
       idLabel: "Enquiry Type ID", codeField: "enquiry_type_code", nameField: "enquiry_type_name",
       fields: [
         f("enquiry_type_code", "Enquiry Type Code", "text", { req: true, placeholder: "e.g. ENQ-001", sample: "ENQ-001" }),
-        f("enquiry_type_name", "Enquiry Type / Service Name", "text", { req: true, placeholder: "e.g. Transportation Service", sample: "Transportation Service" }),
-        f("description", "Description", "textarea", { wide: true, sample: "Used in CRM LDM-01 Lead Entry & Excel Import dropdown" })
+        f("enquiry_type_name", "Enquiry Type Name", "text", { req: true, placeholder: "e.g. Transportation Service", sample: "Transportation Service" }),
+        f("description", "Description", "textarea", { wide: true, sample: "Used in CRM LDM-01 Lead Entry, Excel Template & Excel Import dropdown" })
       ]
     },
 

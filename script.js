@@ -2515,6 +2515,7 @@ document.addEventListener("DOMContentLoaded", function () {
     { code: "PRT-01", group: "MASTER", title: "Party Master", module: "MST", desc: "Reusable business party identity with Customer, Supplier, Transporter, Consignor and Consignee roles", aliases: "party parties vendor supplier transporter consignor consignee customer register" },
     { code: "CST-01", group: "MASTER", title: "Customer Master", module: "MST", desc: "Customer Master (maintained separately)", aliases: "customer customers client master kyc pan gst" },
     { code: "LSM-01", group: "MASTER", title: "Lead Source Master", module: "MST", desc: "Central reusable Lead Source Master (Active/Inactive)", aliases: "lead source source master channel" },
+    { code: "ETP-01", group: "MASTER", title: "Enquiry Type Master", module: "MST", desc: "Active enquiry types linked to CRM LDM-01 Lead Entry & Excel Import", aliases: "enquiry type etp service catalogue lead enquiry type" },
     { code: "EMP-01", group: "MASTER", title: "Employee Master", module: "MST", desc: "Employee directory & department assignments", aliases: "employee staff hr master" },
     { code: "DEP-01", group: "MASTER", title: "Department Master", module: "MST", desc: "Department register and maintenance", aliases: "department dept accounts finance hr gst register" },
     { code: "BRN-01", group: "MASTER", title: "Branch Master", module: "MST", desc: "Company branch locations & user access", aliases: "branch office location warehouse depot godown site" },
@@ -2559,6 +2560,7 @@ document.addEventListener("DOMContentLoaded", function () {
     if (compact === "VHCREG" || compact === "VHCR" || compact === "VEHICLEREGISTER") return "VHC-REG";
     if (compact === "LDM01" || compact === "LDM" || compact === "LEAD" || compact === "LEADS") return "LDM-01";
     if (compact === "LSM01" || compact === "LSM" || compact === "LEADSOURCE" || compact === "SOURCEMASTER") return "LSM-01";
+    if (compact === "ETP01" || compact === "ETP" || compact === "ENQUIRYTYPE" || compact === "ENQUIRYTYPEMASTER") return "ETP-01";
     if (compact === "CST01" || compact === "CST" || compact === "CUSTOMER" || compact === "CUSTOMERMASTER") return "CST-01";
     if (compact === "EMP01" || compact === "EMP" || compact === "EMPLOYEE" || compact === "EMPLOYEEMASTER") return "EMP-01";
     if (compact === "MRM01" || compact === "MRM" || compact === "RELATIONSHIPMAP" || compact === "MASTERMAP" || compact === "DEPENDENCYMAP") return "MRM-01";

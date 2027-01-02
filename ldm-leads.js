@@ -357,7 +357,7 @@
                   <div class="ldm4-ctrl">
                     <div class="ldm4-combo">
                       <input id="fSrcInput" type="text" placeholder="Search SRC-001 or name..." value="${esc(d.source_code)}">
-                      <button type="button" class="ldm4-btn is-xs" id="fSrcAddBtn" title="Add Source to LSM-01">+</button>
+                      <button type="button" class="ldm4-btn is-xs" id="fSrcAddBtn" title="Open LSM-01 Lead Source Master">+</button>
                       <div class="ldm4-combo-list" id="fSrcList" hidden></div>
                     </div>
                   </div>
@@ -395,7 +395,7 @@
                   <div class="ldm4-ctrl">
                     <div class="ldm4-combo">
                       <input id="fEnqInput" type="text" placeholder="Search enquiry type..." value="${esc(d.enquiry_type_name)}">
-                      <button type="button" class="ldm4-btn is-xs" id="fEnqAddBtn" title="Add Enquiry Type to ETP-01 (Group 03)">+</button>
+                      <button type="button" class="ldm4-btn is-xs" id="fEnqAddBtn" title="Open ETP-01 Enquiry Type Master (Group 03)">+</button>
                       <div class="ldm4-combo-list" id="fEnqList" hidden></div>
                     </div>
                   </div>
@@ -432,13 +432,16 @@
       const renderSrcList = () => {
         const q = srcInput.value.trim().toLowerCase();
         const items = state.sources.filter((s) => !q || s.source_code.toLowerCase().includes(q) || s.source_name.toLowerCase().includes(q));
-        srcList.innerHTML = items.map((s) => `
+        srcList.innerHTML = (items.length
+          ? items.map((s) => `
           <div class="ldm4-combo-item" data-sc="${esc(s.source_code)}" data-sn="${esc(s.source_name)}">
             <strong class="ldm4-mono">${esc(s.source_code)}</strong><span>${esc(s.source_name)}</span>
           </div>
-        `).join("") + `<div class="ldm4-combo-add" id="fSrcQuickAdd">+ Add New Source to LSM-01...</div>`;
+        `).join("")
+          : `<div class="ldm4-combo-item" style="color:#64748b;pointer-events:none;">No active lead sources found in LSM-01</div>`)
+          + `<div class="ldm4-combo-add" id="fSrcQuickAdd">+ Open LSM-01 Lead Source Master</div>`;
         srcList.hidden = false;
-        srcList.querySelectorAll(".ldm4-combo-item").forEach((el) => {
+        srcList.querySelectorAll(".ldm4-combo-item[data-sc]").forEach((el) => {
           el.addEventListener("mousedown", (e) => {
             e.preventDefault();
             state.draft.source_code = el.dataset.sc;
@@ -452,8 +455,9 @@
       };
       srcInput.addEventListener("focus", renderSrcList);
       srcInput.addEventListener("input", () => {
-        const exact = state.sources.find((s) => s.source_code.toUpperCase() === srcInput.value.trim().toUpperCase());
-        state.draft.source_code = srcInput.value.trim().toUpperCase();
+        const val = srcInput.value.trim().toUpperCase();
+        const exact = state.sources.find((s) => s.source_code.toUpperCase() === val);
+        state.draft.source_code = val;
         state.draft.source_name = exact ? exact.source_name : "";
         srcNameEl.value = state.draft.source_name;
         renderSrcList();
@@ -461,36 +465,81 @@
       srcInput.addEventListener("blur", () => setTimeout(() => { srcList.hidden = true; }, 160));
       body.querySelector("#fSrcAddBtn")?.addEventListener("click", openAddSource);
 
-      function openAddSource() {
-        syncDraft();
-        openAddMasterModal({
-          title: "Add New Source → LSM-01 Lead Source Master",
-          codePlaceholder: "Auto e.g. SRC-015",
-          nameLabel: "Source Name",
-          async onSave({ code, name }) {
-            const res = await apiJson("/api/ldm-leads/sources", { method: "POST", body: JSON.stringify({ source_code: code, source_name: name }) });
-            await loadMeta();
-            state.draft.source_code = res.item.source_code;
-            state.draft.source_name = res.item.source_name;
-            setStatus(`Source ${res.item.source_code} — ${res.item.source_name} added to LSM-01.`, "success");
-            render();
-          }
-        });
+      function canOpenMaster(resourceCode) {
+        const sec = window.erpSecurity;
+        if (!sec || typeof sec.can !== "function") return true;
+        if (resourceCode === "MST_MODULE") {
+          const mstTab = document.querySelector('.erp-nav-tab[data-module-code="MST"]');
+          if (mstTab && !mstTab.disabled && !mstTab.hidden) return true;
+          return Boolean(
+            sec.can("MST_LEAD_SOURCE", "OPEN") ||
+            sec.can("MST_BRANCH", "OPEN") ||
+            sec.can("MST_CUSTOMER", "OPEN")
+          );
+        }
+        const mstTab = document.querySelector('.erp-nav-tab[data-module-code="MST"]');
+        if (sec.can(resourceCode, "CREATE") || sec.can(resourceCode, "OPEN") || sec.can(resourceCode, "VIEW")) return true;
+        // Fallback: if MST tab is enabled for Super Admin / preview user, allow opening
+        return Boolean(mstTab && !mstTab.disabled && !mstTab.hidden && window.erpPreviewDemo?.active);
       }
 
-      // Enquiry Type searchable + addable combo (ETP-01 Group 03)
+      async function refreshLinkedMasters(msg = "") {
+        try {
+          await loadMeta();
+          // Re-sync selected Source Name strictly against refreshed Active LSM-01 records
+          if (state.draft.source_code) {
+            const matchedSrc = state.sources.find((s) => s.source_code.toUpperCase() === state.draft.source_code.toUpperCase());
+            state.draft.source_name = matchedSrc ? matchedSrc.source_name : "";
+          }
+          // Re-sync selected Enquiry Type strictly against refreshed Active ETP-01 records
+          if (state.draft.enquiry_type_code) {
+            const matchedEnq = state.enquiryTypes.find((e) => e.code.toUpperCase() === state.draft.enquiry_type_code.toUpperCase());
+            if (matchedEnq) state.draft.enquiry_type_name = matchedEnq.name;
+          }
+          if (msg) setStatus(msg, "info");
+          render();
+        } catch {}
+      }
+
+      function openAddSource() {
+        syncDraft();
+        if (!canOpenMaster("MST_LEAD_SOURCE")) {
+          setStatus("You do not have permission to open Lead Source Master (LSM-01).", "error");
+          return;
+        }
+        if (typeof window.erpLeadSourceMaster === "function") {
+          window.erpLeadSourceMaster({
+            api: typeof opts.api === "function" ? opts.api : undefined,
+            cid: getCid,
+            status: (msg, isErr) => setStatus(msg, isErr ? "error" : "info"),
+            onClose: () => {
+              window.erpWindowManager?.close?.("LSM-01");
+              refreshLinkedMasters("Lead Source list refreshed from LSM-01.");
+            }
+          });
+        } else if (window.erpTcodeRouter?.open) {
+          window.erpTcodeRouter.open("LSM-01", { forceSameTab: true });
+        } else {
+          setStatus("Lead Source Master (LSM-01) is unavailable.", "error");
+        }
+      }
+
+      // Enquiry Type searchable combo (strictly Active ETP-01 records in Group 03)
       const enqInput = body.querySelector("#fEnqInput");
       const enqList = body.querySelector("#fEnqList");
       const renderEnqList = () => {
         const q = enqInput.value.trim().toLowerCase();
         const items = state.enquiryTypes.filter((e) => !q || e.code.toLowerCase().includes(q) || e.name.toLowerCase().includes(q));
-        enqList.innerHTML = items.map((e) => `
+        enqList.innerHTML = (items.length
+          ? items.map((e) => `
           <div class="ldm4-combo-item" data-ec="${esc(e.code)}" data-en="${esc(e.name)}">
             <span>${esc(e.name)}</span><small class="ldm4-mono">${esc(e.code)}</small>
           </div>
-        `).join("") + `<div class="ldm4-combo-add" id="fEnqQuickAdd">+ Add New Enquiry Type to ETP-01 (Group 03)...</div>`;
+        `).join("")
+          : `<div class="ldm4-combo-item" style="color:#64748b;pointer-events:none;">No active enquiry types found in ETP-01</div>`)
+          + `<div class="ldm4-combo-add" id="fEnqQuickAdd">+ Open ETP-01 Enquiry Type Master (Group 03)</div>`;
         enqList.hidden = false;
-        enqList.querySelectorAll(".ldm4-combo-item").forEach((el) => {
+        enqList.querySelectorAll(".ldm4-combo-item[data-ec]").forEach((el) => {
           el.addEventListener("mousedown", (e) => {
             e.preventDefault();
             state.draft.enquiry_type_code = el.dataset.ec;
@@ -502,25 +551,32 @@
         enqList.querySelector("#fEnqQuickAdd")?.addEventListener("mousedown", (e) => { e.preventDefault(); enqList.hidden = true; openAddEnq(); });
       };
       enqInput.addEventListener("focus", renderEnqList);
-      enqInput.addEventListener("input", () => { state.draft.enquiry_type_name = enqInput.value.trim(); renderEnqList(); });
+      enqInput.addEventListener("input", () => {
+        const val = enqInput.value.trim();
+        const exact = state.enquiryTypes.find((e) => e.name.toLowerCase() === val.toLowerCase() || e.code.toUpperCase() === val.toUpperCase());
+        state.draft.enquiry_type_code = exact ? exact.code : "";
+        state.draft.enquiry_type_name = exact ? exact.name : val;
+        renderEnqList();
+      });
       enqInput.addEventListener("blur", () => setTimeout(() => { enqList.hidden = true; }, 160));
       body.querySelector("#fEnqAddBtn")?.addEventListener("click", openAddEnq);
 
       function openAddEnq() {
         syncDraft();
-        openAddMasterModal({
-          title: "Add New Enquiry Type → ETP-01 (Group 03)",
-          codePlaceholder: "Auto e.g. ENQ-011",
-          nameLabel: "Enquiry Type Name",
-          async onSave({ code, name }) {
-            const res = await apiJson("/api/ldm-leads/enquiry-types", { method: "POST", body: JSON.stringify({ code, name }) });
-            await loadMeta();
-            state.draft.enquiry_type_code = res.item.code;
-            state.draft.enquiry_type_name = res.item.name;
-            setStatus(`Enquiry Type ${res.item.code} — ${res.item.name} added to ETP-01.`, "success");
-            render();
-          }
-        });
+        if (!canOpenMaster("MST_MODULE")) {
+          setStatus("You do not have permission to open Enquiry Type Master (ETP-01).", "error");
+          return;
+        }
+        if (window.erpStdMasters?.open) {
+          window.erpStdMasters.open("enquiry_type", {
+            forceSameTab: true,
+            onClose: () => refreshLinkedMasters("Enquiry Type list refreshed from ETP-01.")
+          });
+        } else if (window.erpTcodeRouter?.open) {
+          window.erpTcodeRouter.open("ETP-01", { forceSameTab: true });
+        } else {
+          setStatus("Enquiry Type Master (ETP-01) is unavailable.", "error");
+        }
       }
 
       const submitSave = async (extra = {}) => {
@@ -841,17 +897,53 @@
       });
     }
 
-    // Initial Load
+    // Live refresh when LSM-01 or ETP-01 masters are saved/toggled anywhere in the ERP
+    const onExternalMasterUpdate = async (ev) => {
+      if (!host.isConnected) {
+        window.removeEventListener("erp:master-updated", onExternalMasterUpdate);
+        return;
+      }
+      const tgt = String(ev?.detail?.target || "").toLowerCase();
+      if (tgt !== "lead_source" && tgt !== "enquiry_type") return;
+      try {
+        await loadMeta();
+        if (state.draft.source_code) {
+          const matchedSrc = state.sources.find((s) => s.source_code.toUpperCase() === state.draft.source_code.toUpperCase());
+          state.draft.source_name = matchedSrc ? matchedSrc.source_name : "";
+        }
+        render();
+      } catch {}
+    };
+    window.addEventListener("erp:master-updated", onExternalMasterUpdate);
+
+    // Expose tab switcher so CRM Workspace cards switch tabs cleanly even when LDM-01 is already open
+    async function switchTabExternal(nextTab) {
+      if (!["entry", "upload", "register", "duplicates", "rejected"].includes(nextTab)) return;
+      state.tab = nextTab;
+      state.selectedIds.clear();
+      try {
+        await loadMeta();
+        if (nextTab === "register") await loadList("Active");
+        else if (nextTab === "duplicates") await loadList("Duplicate");
+        else if (nextTab === "rejected") await loadList("Rejected");
+      } catch {}
+      render();
+    }
+    window.erpLdmLeads.switchTab = switchTabExternal;
+
+    // Initial Load (supports opening directly on any of the 5 CRM Workspace tabs)
     (async () => {
       render();
       try {
         await loadMeta();
         if (state.tab === "register") await loadList("Active");
+        else if (state.tab === "duplicates") await loadList("Duplicate");
+        else if (state.tab === "rejected") await loadList("Rejected");
         render();
       } catch (e) { setStatus(e.message, "error"); }
     })();
   }
 
   window.erpLeadModule = mountLdmLeads;
-  window.erpLdmLeads = { mount: mountLdmLeads, LAYOUT_OPTIONS };
+  window.erpLdmLeads = { mount: mountLdmLeads, LAYOUT_OPTIONS, switchTab: () => {} };
 })();

@@ -4,6 +4,7 @@ const { BY_SLUG, STATUS_OPTS } = require("./std-masters-schema");
 const deps = require("./std-masters-deps");
 const excelCache = require("./excel-response-cache");
 const geoPincodeApi = require("./geo-pincode-api");
+const { seedEnquiryTypesIfEmpty } = require("./ldm-leads-api");
 
 let schemaReady = null;
 async function ensureSchema(pool) {
@@ -1925,6 +1926,9 @@ async function handle(ctx) {
     schema = BY_SLUG[slug];
 
     if (req.method === "GET") {
+      if (slug === "enquiry_type" && typeof seedEnquiryTypesIfEmpty === "function") {
+        await seedEnquiryTypesIfEmpty(pool, cid, user?.user_id || null);
+      }
       if (sub === "dependencies") {
         const list = await deps.getMasterDependencies(pool, cid, schema);
         return sendJson(res, 200, { success: true, dependencies: list });
