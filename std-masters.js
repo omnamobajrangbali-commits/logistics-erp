@@ -20,8 +20,9 @@
 
   const MAX_EXCEL_UPLOAD_BYTES = 5 * 1024 * 1024;
   const TRANSIENT_STATUSES = new Set([502, 503, 504]);
+  const inflightGets = new Map();
 
-  async function apiFetch(url, opts = {}) {
+  async function apiFetchUnshared(url, opts = {}) {
     const method = String(opts.method || "GET").toUpperCase();
     const isGet = method === "GET";
     const isPreview = !isGet && /\/(preview|parse)/i.test(String(url));
@@ -89,6 +90,18 @@
       }
       return data || {};
     }
+  }
+
+  async function apiFetch(url, opts = {}) {
+    const method = String(opts.method || "GET").toUpperCase();
+    if (method !== "GET" || opts.signal) return apiFetchUnshared(url, opts);
+    const key = `${activeCid()}|${url}`;
+    const existing = inflightGets.get(key);
+    if (existing) return existing;
+    const request = apiFetchUnshared(url, opts);
+    inflightGets.set(key, request);
+    try { return await request; }
+    finally { if (inflightGets.get(key) === request) inflightGets.delete(key); }
   }
 
   async function downloadFile(url, fallbackName, postBody = null) {
@@ -1370,18 +1383,10 @@
 
     async function loadOptions() {
       try {
-        const [optRes, depRes] = await Promise.all([
-          apiFetch(`/api/std-masters/${slug}/options`),
-          apiFetch(`/api/master-relationships/dependencies?slug=${encodeURIComponent(slug)}`).catch(() => null)
-        ]);
+        const optRes = await apiFetch(`/api/std-masters/${slug}/options`);
         optionsMap = optRes.options || {};
-        if (depRes && Array.isArray(depRes.parents)) {
-          dependencies = depRes.parents;
-          childDependents = Array.isArray(depRes.children) ? depRes.children : [];
-        } else {
-          dependencies = Array.isArray(optRes.dependencies) ? optRes.dependencies : [];
-          childDependents = [];
-        }
+        dependencies = Array.isArray(optRes.dependencies) ? optRes.dependencies : [];
+        childDependents = [];
         renderDependenciesPanel();
       } catch {
         optionsMap = {};
